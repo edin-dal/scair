@@ -14,13 +14,17 @@ case class Ptr(addressSpace: IntData = IntData(0))
     with TypeAttribute derives AttrDefs:
 
   override def printParameters(p: Printer): Unit =
-    if addressSpace.data != 0 then p.print("<", addressSpace, ">")
+    if addressSpace.data != 0 then super.printParameters(p)
+
+  override def printBody(p: Printer): Unit = p.print(addressSpace)
 
 given AttributeCustomParser[Ptr]:
 
   override def parse[$: P](using Parser): P[Ptr] =
-    P(("<" ~ decimalLiteralP ~ ">").?)
-      .map(space => Ptr(IntData(space.getOrElse(BigInt(0)))))
+    P(super.parse.orElse(Ptr()))
+
+  override def parseBody[$: P](using Parser): P[Ptr] =
+    decimalLiteralP.map(space => Ptr(IntData(space)))
 
 enum ICmpPredicate(name: String) extends I64Enum(name):
   case eq extends ICmpPredicate("eq")
@@ -57,16 +61,16 @@ final case class StructType(
 ) extends DerivedAttribute["llvm.struct"]
     with TypeAttribute derives AttrDefs:
 
-  override def printParameters(p: Printer): Unit =
+  override def printBody(p: Printer): Unit =
     given indentLevel: Int = 0
-    p.print("<(")
+    p.print("(")
     p.printListF(elems, p.print, sep = ", ")
-    p.print(")>")
+    p.print(")")
 
 given AttributeCustomParser[StructType]:
 
-  override def parse[$: P](using Parser): P[StructType] =
-    P("<" ~ "(" ~ llvmTypeP.rep(sep = ",") ~ ")" ~ ">")
+  override def parseBody[$: P](using Parser): P[StructType] =
+    P("(" ~ llvmTypeP.rep(sep = ",") ~ ")")
       .map(elems => StructType(elems.map(_.asInstanceOf[TypeAttribute])))
 
 final case class ArrayType(
@@ -75,14 +79,14 @@ final case class ArrayType(
 ) extends DerivedAttribute["llvm.array"]
     with TypeAttribute derives AttrDefs:
 
-  override def printParameters(p: Printer): Unit =
+  override def printBody(p: Printer): Unit =
     given indentLevel: Int = 0
-    p.print("<", size, " x ", elem, ">")
+    p.print(size, " x ", elem)
 
 given AttributeCustomParser[ArrayType]:
 
-  override def parse[$: P](using Parser): P[ArrayType] =
-    P("<" ~ decimalLiteralP ~ "x" ~ llvmTypeP ~ ">").map((size, elem) =>
+  override def parseBody[$: P](using Parser): P[ArrayType] =
+    P(decimalLiteralP ~ "x" ~ llvmTypeP).map((size, elem) =>
       ArrayType(IntData(size), elem.asInstanceOf[TypeAttribute])
     )
 

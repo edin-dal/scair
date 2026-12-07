@@ -14,6 +14,7 @@ import scair.utils.*
 
 import scala.annotation.switch
 import scala.quoted.*
+import scala.util.control.NonFatal
 
 // ░█████╗░ ██╗░░░░░ ░█████╗░ ██╗ ██████╗░ ██╗░░░██╗ ██████╗░
 // ██╔══██╗ ██║░░░░░ ██╔══██╗ ██║ ██╔══██╗ ██║░░░██║ ╚════██╗
@@ -1090,12 +1091,18 @@ def deriveAttrDefs[T <: Attribute: Type](using
 ): Expr[AttrDefs[T]] =
 
   val attrDef = getAttrDefImpl[T]
+  val count = Expr(attrDef.attributes.size)
 
   '{
     new AttrDefs[T]:
       override def name: String = ${ Expr(attrDef.name) }
+
+      private def construct(values: Seq[Attribute])(using ctx: P[Any]): P[T] =
+        try Pass(${ getAttrConstructor[T](attrDef, '{ values }) })
+        catch case NonFatal(error) => Fail(error.getMessage)
+
       override def parse[$: P as ctx](using p: Parser): P[T] = ${
-        getAttrCustomParse[T]('{ p }, '{ ctx })
+        getAttrCustomParser[T].map(c => '{ $c.parse(using ctx, p) })
           .getOrElse(
             '{
               given Whitespace = scair.parse.whitespace
@@ -1105,6 +1112,19 @@ def deriveAttrDefs[T <: Attribute: Type](using
             }
           )
       }
+
+      override def parseBody[$: P as ctx](using p: Parser): P[T] = ${
+        getAttrCustomParser[T].map(c => '{ $c.parseBody(using ctx, p) })
+          .getOrElse(
+            if attrDef.attributes.isEmpty then '{ construct(Seq.empty) }
+            else
+              '{
+                given Whitespace = scair.parse.whitespace
+                attributeP.rep(max = $count, sep = ",").flatMapX(construct(_))
+              }
+          )
+      }
+
       def parameters(attr: T): Seq[Attribute] = ${
         parametersMacro(attrDef, '{ attr })
       }

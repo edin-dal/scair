@@ -42,8 +42,12 @@ class EnumAttrCompanion[E <: EnumAttr](val values: Seq[E])
   private val byCaseName: Map[String, E] =
     values.map(value => value.caseName -> value).toMap
 
+  // Accepts the bracketed suffix `<case>` and the bare one ` case`.
   override def parse[$: P](using Parser): P[E] =
-    P("<" ~/ bareIdP.flatMap { caseName =>
+    P(("<" ~/ parseBody ~ ">") | parseBody)
+
+  override def parseBody[$: P](using Parser): P[E] =
+    bareIdP.flatMap { caseName =>
       byCaseName.get(caseName) match
         case Some(value) => Pass(value)
         case None        =>
@@ -51,4 +55,4 @@ class EnumAttrCompanion[E <: EnumAttr](val values: Seq[E])
             s"expected one of ${values.map(_.caseName).mkString(", ")} " +
               s"for enum $name, but got '$caseName'"
           )
-    } ~ ">")
+    }
