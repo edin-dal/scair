@@ -93,13 +93,10 @@ object FastMathFlags:
 given AttributeCompanion[FastMathFlagsAttr]:
   override def name: String = "arith.fastmath"
 
-  override def parse[$: P](using Parser): P[FastMathFlagsAttr] =
+  override def parseBody[$: P](using Parser): P[FastMathFlagsAttr] =
     P(
-      "<" ~
-        ("none" | "reassoc" | "nnan" | "ninf" | "nsz" | "arcp" | "contract" |
-          "afn" | "fast").!.rep(
-          sep = ","
-        ) ~ ">"
+      ("none" | "reassoc" | "nnan" | "ninf" | "nsz" | "arcp" | "contract" |
+        "afn" | "fast").!.rep(sep = ",")
     ).flatMap { parsedFlags =>
       if parsedFlags.isEmpty then
         Fail("FastMathFlagsAttr expects at least one flag")
@@ -126,8 +123,7 @@ case class FastMathFlagsAttr(val flags: FastMathFlags)
   override def name = "arith.fastmath"
   override def data = flags
 
-  override def customPrint(p: Printer) =
-    p.print("#arith.fastmath<")
+  override def printBody(p: Printer): Unit =
     flags match
       case FastMathFlags.none =>
         p.print("none")
@@ -147,7 +143,6 @@ case class FastMathFlagsAttr(val flags: FastMathFlags)
               case FastMathFlag.afn      => "afn"),
           sep = ",",
         )
-    p.print(">")
 
 enum OverflowFlag:
   case nsw
@@ -168,12 +163,8 @@ object OverflowFlags:
 given AttributeCompanion[OverflowFlagsAttr]:
   override def name: String = "arith.overflow"
 
-  override def parse[$: P](using Parser): P[OverflowFlagsAttr] =
-    P(
-      "<" ~ ("none" | "nsw" | "nuw").!.rep(
-        sep = ","
-      ) ~ ">"
-    ).flatMap { parsedFlags =>
+  override def parseBody[$: P](using Parser): P[OverflowFlagsAttr] =
+    P(("none" | "nsw" | "nuw").!.rep(sep = ",")).flatMap { parsedFlags =>
       if parsedFlags.isEmpty then
         Fail("OverflowFlagsAttr expects at least one flag")
       else
@@ -192,8 +183,7 @@ case class OverflowFlagsAttr(val flags: OverflowFlags)
   override def name = "arith.overflow"
   override def data = flags
 
-  override def customPrint(p: Printer) =
-    p.print("#arith.overflow<")
+  override def printBody(p: Printer): Unit =
     flags match
       case OverflowFlags.none =>
         p.print("none")
@@ -206,7 +196,6 @@ case class OverflowFlagsAttr(val flags: OverflowFlags)
               case OverflowFlag.nuw => "nuw"),
           sep = ",",
         )
-    p.print(">")
 
 /*≡==--==≡≡≡≡≡≡≡≡≡≡≡==--=≡≡*\
 ||  TYPES AND CONSTRAINTS  ||

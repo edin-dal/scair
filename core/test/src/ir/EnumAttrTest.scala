@@ -8,6 +8,9 @@ import scair.ir.*
 import scair.clair.*
 import scair.enums.I32Enum
 import scair.parse.*
+import scair.print.AssemblyPrinter
+
+import java.io.StringWriter
 
 enum Color(name: String) extends I32Enum(name):
   case Red extends Color("red")
@@ -70,10 +73,24 @@ class EnumAttrTest extends AnyFlatSpec with BeforeAndAfter:
     assert(Shade.Dark.name == "enum.shade")
   }
 
-  it should "parse every case back to its own instance" in {
-    for shade <- Shade.values do
+  it should "round-trip its body with a caller-supplied delimiter" in {
+    val out = StringWriter()
+    Shade.Pale.printBody(AssemblyPrinter(p = out))
+    val body = out.toString
+    assert(body == "pale")
+
+    val companion = summon[AttributeCompanion[Shade]]
+    val parsed = parser.parse(s"$body>", companion.parseBody(using _, parser))
+    assert(parsed == Parsed.Success(Shade.Pale, body.length))
+  }
+
+  it should "parse every case back to its own instance in either spelling" in {
+    for
+      shade <- Shade.values
+      spelling <- Seq(shade.toString, s"#enum<shade ${shade.caseName}>")
+    do
       val parsed = parser.parse(
-        s""""enum.shade_op"() <{shade = $shade}> : () -> ()""",
+        s""""enum.shade_op"() <{shade = $spelling}> : () -> ()""",
         operationP(using _, parser),
       )
       parsed match

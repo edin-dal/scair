@@ -132,6 +132,7 @@ def getDefInput[Label: Type, Elem: Type](using
             v,
             constraint,
             defaults.get(name),
+            field = name,
           )
     case _: Type[?] =>
       report.errorAndAbort(
@@ -217,6 +218,17 @@ def defaultExprs[T: Type](using Quotes): Map[String, Expr[Any]] =
 
   }.toMap
 
+/** For a case class T, returns a dictionary mapping `@irName` annotated field
+  * names to their property key.
+  */
+def propertyKeys[T: Type](using Quotes): Map[String, String] =
+  import quotes.reflect.*
+
+  TypeRepr.of[T].typeSymbol.primaryConstructor.paramSymss.flatten.flatMap { f =>
+    f.getAnnotation(TypeRepr.of[irName].typeSymbol).map(_.asExpr match
+      case '{ new `irName`(${ Expr(key) }) } => f.name -> key)
+  }.toMap
+
 def getDefImpl[T <: Operation: Type](using quotes: Quotes): OperationDef =
   import quotes.reflect.*
 
@@ -240,6 +252,7 @@ def getDefImpl[T <: Operation: Type](using quotes: Quotes): OperationDef =
             TypeRepr.of[T].typeSymbol.pos.get,
           )
       val defaults = defaultExprs[T]
+      val keys = propertyKeys[T]
       val inputs = Type.of[(elemLabels, elemTypes)] match
         case '[(Tuple, Tuple)] =>
           summonInput[elemLabels, elemTypes](using defaults)
@@ -250,7 +263,9 @@ def getDefImpl[T <: Operation: Type](using quotes: Quotes): OperationDef =
         results = inputs.collect { case a: ResultDef => a },
         regions = inputs.collect { case a: RegionDef => a },
         successors = inputs.collect { case a: SuccessorDef => a },
-        properties = inputs.collect { case a: OpPropertyDef => a },
+        properties = inputs.collect { case a: OpPropertyDef =>
+          a.copy(name = keys.getOrElse(a.name, a.name))
+        },
         assemblyFormat = None,
       )
       val format = Type.of[T] match
@@ -323,13 +338,8 @@ def getOpCustomParse[T <: Operation: Type](
     '{ (ctx: P[Any]) ?=> $parser.parse($resNames)(using ctx, $p) }
   )
 
-def getAttrCustomParse[T <: Attribute: Type](
-    p: Expr[Parser],
-    ctx: Expr[P[Any]],
-)(using
-    quotes: Quotes
-) = Expr.summon[AttributeCustomParser[T]]
-  .map(parser => '{ $parser.parse(using $ctx, $p) })
+def getAttrCustomParser[T <: Attribute: Type](using Quotes) =
+  Expr.summon[AttributeCustomParser[T]]
 
 def getAttrDefImpl[T: Type](using quotes: Quotes): AttributeDef =
   import quotes.reflect.*

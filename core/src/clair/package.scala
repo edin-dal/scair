@@ -38,8 +38,8 @@ package scair
   * given AttributeCompanion[SampleData]:
   *   override def name: String = "sample"
   *
-  *   override def parse[$: P](using Parser) =
-  *     "#sample<" ~ CharsWhile(_ != '>').!.map(SampleData.apply) ~ ">"
+  *   override def parseBody[$: P](using Parser) =
+  *     CharsWhile(_ != '>').!.map(SampleData.apply)
   *
   * case class SampleData(val d: String) extends DataAttribute[String]:
   *   override def data = d

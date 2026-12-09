@@ -104,18 +104,13 @@ case class Sub(
 
 given AttributeCustomParser[ComplexAttr]:
 
-  def parse[$: P](using Parser): P[ComplexAttr] =
-    given Whitespace = scair.parse.whitespace
-    ("<:" ~ floatTypeP ~ floatDataP ~ "," ~ floatDataP ~ ">" ~
-      (":" ~ complexTypeP).?)
-      .map(
-        (
-            tpe: FloatType,
-            real: FloatData,
-            imaginary: FloatData,
-            ctpe: Option[ComplexType],
-        ) => ComplexAttr(real, imaginary, ctpe.getOrElse(ComplexType(tpe)))
-      )
+  override def parseBody[$: P](using Parser): P[ComplexAttr] =
+    P(":" ~ complexTypeBodyP ~ floatDataP ~ "," ~ floatDataP)
+      .map((tpe, real, imaginary) => ComplexAttr(real, imaginary, tpe))
+
+  override def parse[$: P](using Parser): P[ComplexAttr] =
+    P("<" ~~ parseBody ~ ">" ~ (":" ~ complexTypeP).?)
+      .map((attr, tpe) => tpe.fold(attr)(typ => attr.copy(tpe = typ)))
 
 case class ComplexAttr(
     real: FloatData,
@@ -123,17 +118,12 @@ case class ComplexAttr(
     tpe: ComplexType,
 ) extends DerivedAttribute["complex.number"] derives AttrDefs:
 
+  override def printBody(p: Printer): Unit =
+    p.print(":", tpe.tpe, " ", real, ", ", imaginary)
+
   override def customPrint(p: Printer): Unit =
-    p.print(
-      s"#complex.number<:",
-      tpe.tpe,
-      " ",
-      real,
-      ", ",
-      imaginary,
-      "> : ",
-      tpe,
-    )
+    super.customPrint(p)
+    p.print(" : ", tpe)
 
 val Complex = summonDialect[Tuple1[
   ComplexAttr

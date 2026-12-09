@@ -14,6 +14,7 @@ import scair.utils.*
 
 import scala.annotation.switch
 import scala.quoted.*
+import scala.util.control.NonFatal
 
 // ░█████╗░ ██╗░░░░░ ░█████╗░ ██╗ ██████╗░ ██╗░░░██╗ ██████╗░
 // ██╔══██╗ ██║░░░░░ ██╔══██╗ ██║ ██╔══██╗ ██║░░░██║ ╚════██╗
@@ -248,14 +249,22 @@ def propertiesMacro(
   // Populating a Dictionary with the properties
   val mandatoryProps =
     opDef.properties.collect {
-      case OpPropertyDef(name = name, variadicity = Variadicity.Single) =>
-        (Expr(name), selectMember[Attribute](adtOpExpr, name))
+      case OpPropertyDef(
+            name = name,
+            field = field,
+            variadicity = Variadicity.Single,
+          ) =>
+        (Expr(name), selectMember[Attribute](adtOpExpr, field))
     } ++ opSegSizeProp ++ resSegSizeProp ++ regSegSizeProp ++ succSegSizeProp
 
   val optionalProps =
     opDef.properties.collect {
-      case OpPropertyDef(name = name, variadicity = Variadicity.Optional) =>
-        (Expr(name), selectMember[Option[Attribute]](adtOpExpr, name))
+      case OpPropertyDef(
+            name = name,
+            field = field,
+            variadicity = Variadicity.Optional,
+          ) =>
+        (Expr(name), selectMember[Option[Attribute]](adtOpExpr, field))
     }
   // Properties are typically few; a chain of `updated` goes through the
   // small specialized maps without a builder or tuples along the way.
@@ -675,12 +684,24 @@ def multivariadicConstructPartitioner[Def <: OpInputDef: Type](
   // Partition the constructs according to the segmentSizes
   defs.zipWithIndex.map { case (d, i) =>
     getConstructVariadicity(d) match
-      case Variadicity.Single =>
+      // Only variadics shift what follows them.
+      case Variadicity.Single
+          if defs.take(i)
+            .forall(getConstructVariadicity(_) == Variadicity.Single) =>
         '{
           (
               properties: Map[String, Attribute],
               flat: Seq[DefinedInput[Def]],
           ) => flat(${ Expr(i) })
+        }
+      case Variadicity.Single =>
+        '{
+          (
+              properties: Map[String, Attribute],
+              flat: Seq[DefinedInput[Def]],
+          ) =>
+            val sizes = ${ segmentSizes }(properties, flat)
+            flat(sizes.slice(0, ${ Expr(i) }).sum)
         }
       case Variadicity.Variadic | Variadicity.Optional =>
         '{
@@ -927,7 +948,7 @@ def tryConstruct[T: Type](
         properties,
       ) zip opDef.successors).map((e, d) => NamedArg(d.name, e.asTerm)) ++
       opDef.properties.map {
-        case OpPropertyDef(name, tpe, variadicity, _, defaultValue) =>
+        case OpPropertyDef(name, tpe, variadicity, _, defaultValue, field) =>
           val namedArg = tpe match
             case '[type t <: scala.reflect.Enum & IntegerEnumAttr; `t`] =>
               val property = variadicity match
@@ -941,7 +962,7 @@ def tryConstruct[T: Type](
                     properties,
                     name,
                   )
-              NamedArg(name, property.asTerm)
+              NamedArg(field, property.asTerm)
             case '[type t <: Attribute; `t`] =>
               val property = variadicity match
                 case Variadicity.Optional =>
@@ -955,7 +976,7 @@ def tryConstruct[T: Type](
                     name,
                     defaultValue,
                   )
-              NamedArg(name, property.asTerm)
+              NamedArg(field, property.asTerm)
           namedArg
       }
   // Return a call to the primary constructor of the ADT.
@@ -1070,12 +1091,18 @@ def deriveAttrDefs[T <: Attribute: Type](using
 ): Expr[AttrDefs[T]] =
 
   val attrDef = getAttrDefImpl[T]
+  val count = Expr(attrDef.attributes.size)
 
   '{
     new AttrDefs[T]:
       override def name: String = ${ Expr(attrDef.name) }
+
+      private def construct(values: Seq[Attribute])(using ctx: P[Any]): P[T] =
+        try Pass(${ getAttrConstructor[T](attrDef, '{ values }) })
+        catch case NonFatal(error) => Fail(error.getMessage)
+
       override def parse[$: P as ctx](using p: Parser): P[T] = ${
-        getAttrCustomParse[T]('{ p }, '{ ctx })
+        getAttrCustomParser[T].map(c => '{ $c.parse(using ctx, p) })
           .getOrElse(
             '{
               given Whitespace = scair.parse.whitespace
@@ -1085,6 +1112,19 @@ def deriveAttrDefs[T <: Attribute: Type](using
             }
           )
       }
+
+      override def parseBody[$: P as ctx](using p: Parser): P[T] = ${
+        getAttrCustomParser[T].map(c => '{ $c.parseBody(using ctx, p) })
+          .getOrElse(
+            if attrDef.attributes.isEmpty then '{ construct(Seq.empty) }
+            else
+              '{
+                given Whitespace = scair.parse.whitespace
+                attributeP.rep(max = $count, sep = ",").flatMapX(construct(_))
+              }
+          )
+      }
+
       def parameters(attr: T): Seq[Attribute] = ${
         parametersMacro(attrDef, '{ attr })
       }

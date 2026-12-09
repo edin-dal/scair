@@ -14,17 +14,15 @@ case class FastmathFlagsAttr(flags: Set[String] = Set.empty)
   override def name = "llvm.fastmath"
   override def data = flags
 
-  override def printParameters(p: Printer): Unit =
-    p.print("<")
+  override def printBody(p: Printer): Unit =
     if flags.isEmpty then p.print("none")
     else p.printListF(flags.toSeq.sorted, p.print, sep = ", ")
-    p.print(">")
 
 given AttributeCompanion[FastmathFlagsAttr]:
   override def name = "llvm.fastmath"
 
-  override def parse[$: P](using Parser): P[FastmathFlagsAttr] =
-    P("<" ~ bareIdP.rep(1, sep = ",") ~ ">").map { flags =>
+  override def parseBody[$: P](using Parser): P[FastmathFlagsAttr] =
+    P(bareIdP.rep(1, sep = ",")).map { flags =>
       FastmathFlagsAttr(flags.flatMap {
         case "none" => Seq.empty
         case "fast" =>
@@ -36,17 +34,16 @@ given AttributeCompanion[FastmathFlagsAttr]:
 case class DereferenceableAttr(bytes: IntData, mayBeNull: IntData = IntData(0))
     extends DerivedAttribute["llvm.dereferenceable"] derives AttrDefs:
 
-  override def printParameters(p: Printer): Unit =
-    p.print("<bytes = ", bytes)
+  override def printBody(p: Printer): Unit =
+    p.print("bytes = ", bytes)
     if mayBeNull.data != 0 then p.print(", mayBeNull = true")
-    p.print(">")
 
 given AttributeCustomParser[DereferenceableAttr]:
 
-  override def parse[$: P](using Parser): P[DereferenceableAttr] =
+  override def parseBody[$: P](using Parser): P[DereferenceableAttr] =
     P(
-      "<" ~ "bytes" ~ "=" ~ decimalLiteralP ~
-        ("," ~ "mayBeNull" ~ "=" ~ ("true" | "false").!).? ~ ">"
+      "bytes" ~ "=" ~ decimalLiteralP ~
+        ("," ~ "mayBeNull" ~ "=" ~ ("true" | "false").!).?
     ).map { (bytes, nullable) =>
       DereferenceableAttr(
         IntData(bytes),
@@ -136,17 +133,15 @@ enum FramePointerKind(spelling: String)
   case Reserved extends FramePointerKind("reserved")
   case NonLeafNoReserve extends FramePointerKind("non-leaf-no-reserve")
 
-  override def printParameters(p: Printer): Unit =
-    p.print("<")
+  override def printBody(p: Printer): Unit =
     if caseName.contains("-") then p.printStringLiteral(caseName)
     else p.print(caseName)
-    p.print(">")
 
 given AttributeCompanion[FramePointerKind]:
   override def name = "llvm.framePointerKind"
 
-  override def parse[$: P](using Parser): P[FramePointerKind] =
-    P("<" ~ (stringLiteralP | bareIdP) ~ ">").flatMap { spelling =>
+  override def parseBody[$: P](using Parser): P[FramePointerKind] =
+    P(stringLiteralP | bareIdP).flatMap { spelling =>
       FramePointerKind.values.find(_.caseName == spelling) match
         case Some(kind) => Pass(kind)
         case None       => Fail("unknown LLVM frame pointer kind")
@@ -162,15 +157,14 @@ enum UWTableKind(spelling: String)
 case class VScaleRangeAttr(minRange: IntegerAttr, maxRange: IntegerAttr)
     extends DerivedAttribute["llvm.vscale_range"] derives AttrDefs:
 
-  override def printParameters(p: Printer): Unit =
-    p.print("<minRange = ", minRange, ", maxRange = ", maxRange, ">")
+  override def printBody(p: Printer): Unit =
+    p.print("minRange = ", minRange, ", maxRange = ", maxRange)
 
 given AttributeCustomParser[VScaleRangeAttr]:
 
-  override def parse[$: P](using Parser): P[VScaleRangeAttr] =
+  override def parseBody[$: P](using Parser): P[VScaleRangeAttr] =
     P(
-      "<" ~ "minRange" ~ "=" ~ integerAttrP ~ "," ~ "maxRange" ~ "=" ~
-        integerAttrP ~ ">"
+      "minRange" ~ "=" ~ integerAttrP ~ "," ~ "maxRange" ~ "=" ~ integerAttrP
     ).map((min, max) => VScaleRangeAttr(min, max))
 
 // The derived single-array parameter format is already MLIR-compatible.
@@ -180,17 +174,15 @@ case class TargetFeaturesAttr(features: ArrayAttribute[StringData])
 case class VecTypeHintAttr(hint: TypeAttribute, is_signed: IntData = IntData(0))
     extends DerivedAttribute["llvm.vec_type_hint"] derives AttrDefs:
 
-  override def printParameters(p: Printer): Unit =
-    p.print("<hint = ", hint)
+  override def printBody(p: Printer): Unit =
+    p.print("hint = ", hint)
     if is_signed.data != 0 then p.print(", is_signed = true")
-    p.print(">")
 
 given AttributeCustomParser[VecTypeHintAttr]:
 
-  override def parse[$: P](using Parser): P[VecTypeHintAttr] =
+  override def parseBody[$: P](using Parser): P[VecTypeHintAttr] =
     P(
-      "<" ~ "hint" ~ "=" ~ typeP ~
-        ("," ~ "is_signed" ~ "=" ~ ("true" | "false").!).? ~ ">"
+      "hint" ~ "=" ~ typeP ~ ("," ~ "is_signed" ~ "=" ~ ("true" | "false").!).?
     ).map { (hint, signed) =>
       VecTypeHintAttr(
         hint.asInstanceOf[TypeAttribute],
@@ -207,9 +199,9 @@ case class MemoryEffectsAttr(
     targetMem1: StringData,
 ) extends DerivedAttribute["llvm.memory_effects"] derives AttrDefs:
 
-  override def printParameters(p: Printer): Unit =
+  override def printBody(p: Printer): Unit =
     p.print(
-      "<other = ",
+      "other = ",
       other.data,
       ", argMem = ",
       argMem.data,
@@ -221,17 +213,15 @@ case class MemoryEffectsAttr(
       targetMem0.data,
       ", targetMem1 = ",
       targetMem1.data,
-      ">",
     )
 
 given AttributeCustomParser[MemoryEffectsAttr]:
 
-  override def parse[$: P](using Parser): P[MemoryEffectsAttr] =
+  override def parseBody[$: P](using Parser): P[MemoryEffectsAttr] =
     P(
-      "<" ~ "other" ~ "=" ~ bareIdP ~ "," ~ "argMem" ~ "=" ~ bareIdP ~ "," ~
+      "other" ~ "=" ~ bareIdP ~ "," ~ "argMem" ~ "=" ~ bareIdP ~ "," ~
         "inaccessibleMem" ~ "=" ~ bareIdP ~ "," ~ "errnoMem" ~ "=" ~ bareIdP ~
-        "," ~ "targetMem0" ~ "=" ~ bareIdP ~ "," ~ "targetMem1" ~ "=" ~
-        bareIdP ~ ">"
+        "," ~ "targetMem0" ~ "=" ~ bareIdP ~ "," ~ "targetMem1" ~ "=" ~ bareIdP
     ).map { (other, argMem, inaccessibleMem, errnoMem, targetMem0, targetMem1) =>
       MemoryEffectsAttr(
         StringData(other),

@@ -17,3 +17,18 @@
 // CHECK:       %0 = "test.rounding_mode_op"() <{"mode" = #test.rounding_mode<>}> : () -> i32
 // CHECK-NEXT:                                                                ^
 // CHECK-NEXT:  [a-zA-Z_]
+
+// -----
+
+"test.op"() {mode = #test<rounding_mode mauve>} : () -> ()
+
+// CHECK:       expected one of to_nearest_even, downward, upward, toward_zero, to_nearest_away for enum test.rounding_mode, but got 'mauve'
+
+// -----
+
+#test = 1 : i32
+"test.op"() {mode = #test<rounding_mode upward} : () -> ()
+
+// CHECK:       "test.op"() {mode = #test<rounding_mode upward} : () -> ()
+// CHECK-NEXT:                                           ^
+// CHECK-NEXT:  ">"
