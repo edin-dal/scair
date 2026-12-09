@@ -20,3 +20,15 @@
 // CHECK: "test.op"() {space = #nvvm.memory_space<shared_cluster>} : () -> ()
 // CHECK: %{{.*}} = "test.op"() : () -> memref<4xf32, #nvvm.memory_space<global>>
 // CHECK: %{{.*}} = "test.op"() : () -> memref<4xf32, #nvvm.memory_space<shared>>
+
+"test.op"() {kind = #nvvm<shfl_kind bfly>} : () -> ()
+"test.op"() {kind = #nvvm.shfl_kind<idx>} : () -> ()
+"test.op"() {layout = #nvvm.mma_layout<row>, type = #nvvm.mma_type<bf16>} : () -> ()
+"test.op"() {layout = #nvvm.mma_layout<col>, type = #nvvm.mma_type<e2m1>} : () -> ()
+"test.op"() {shape = #nvvm.shape<m = 16, n = 8, k = 16>} : () -> ()
+
+// CHECK: "test.op"() {kind = #nvvm<shfl_kind bfly>} : () -> ()
+// CHECK: "test.op"() {kind = #nvvm<shfl_kind idx>} : () -> ()
+// CHECK: "test.op"() {layout = #nvvm.mma_layout<row>, type = #nvvm.mma_type<bf16>} : () -> ()
+// CHECK: "test.op"() {layout = #nvvm.mma_layout<col>, type = #nvvm.mma_type<e2m1>} : () -> ()
+// CHECK: "test.op"() {shape = #nvvm.shape<m = 16, n = 8, k = 16>} : () -> ()

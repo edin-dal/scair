@@ -1,9 +1,15 @@
-// RUN: scair-opt %s | scair-opt | filecheck %s
+// RUN: scair-opt %s | mlir-opt --mlir-print-op-generic | scair-opt | filecheck %s
 
-// Positional form: mlir-opt prints and parses #nvvm.target with keywords.
+// Parameters equal to their default are elided, as by mlir-opt.
 
-"test.op"() {target = #nvvm.target<2 : i32, "nvptx64-nvidia-cuda", "sm_50", "", {}, [], true>} : () -> ()
-"test.op"() {target = #nvvm.target<3 : i32, "nvptx64-nvidia-cuda", "sm_90", "+ptx80", {fast}, ["libdevice.bc", "extra.bc"], false>} : () -> ()
+"test.op"() {target = #nvvm.target} : () -> ()
+"test.op"() {target = #nvvm.target<O = 2, triple = "nvptx64-nvidia-cuda", chip = "sm_50", verifyTarget = true>} : () -> ()
+"test.op"() {target = #nvvm.target<chip = "sm_90", flags = {fast}>} : () -> ()
+"test.op"() {target = #nvvm.target<O = 3, triple = "nvptx64-nvidia-cuda", chip = "sm_80", features = "+ptx80", link = ["libdevice.bc", "extra.bc"], verifyTarget = false>} : () -> ()
 
-// CHECK: "test.op"() {target = #nvvm.target<2 : i32, "nvptx64-nvidia-cuda", "sm_50", "",  {}, [], true>} : () -> ()
-// CHECK: "test.op"() {target = #nvvm.target<3 : i32, "nvptx64-nvidia-cuda", "sm_90", "+ptx80",  {fast}, ["libdevice.bc", "extra.bc"], false>} : () -> ()
+// CHECK:       builtin.module {
+// CHECK-NEXT:    "test.op"() {target = #nvvm.target} : () -> ()
+// CHECK-NEXT:    "test.op"() {target = #nvvm.target} : () -> ()
+// CHECK-NEXT:    "test.op"() {target = #nvvm.target<chip = "sm_90", flags = {fast}>} : () -> ()
+// CHECK-NEXT:    "test.op"() {target = #nvvm.target<O = 3, chip = "sm_80", features = "+ptx80", link = ["libdevice.bc", "extra.bc"], verifyTarget = false>} : () -> ()
+// CHECK-NEXT:  }
