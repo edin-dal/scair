@@ -21,10 +21,6 @@ import scala.collection.immutable.*
 // ╚═╝░░╚═╝ ╚═╝░░╚═╝ ╚═╝ ░░░╚═╝░░░ ╚═╝░░╚═╝
 //
 
-// TODO: Upstream Arith natively support vector or other containers of it's operands and results type
-// i.e., add vectors not just integers.
-// Let's keep it progressive here though.
-
 /*≡==--==≡≡≡≡≡==--=≡≡*\
 ||       ENUMS       ||
 \*≡==---==≡≡≡==---==≡*/
@@ -204,6 +200,9 @@ case class OverflowFlagsAttr(val flags: OverflowFlags)
 // TODO: this should constrain the IntegerType to be signless, i.e., i32, i8, etc.
 // also, should be called SignlessIntegerOrIndexLike
 type AnyIntegerType = IntegerType | IndexType
+// TODO: element types of vectors and tensors are not constrained yet.
+type SignlessIntegerOrIndexLike = AnyIntegerType | VectorType | TensorType
+type FloatLike = FloatType | VectorType | TensorType
 // TODO: This should constrain to specifically i1, MLIR's take at a boolean type.
 // Not yet supported in the frontend.
 type I1 = IntegerType
@@ -218,15 +217,18 @@ type I64 = IntegerType
 type IntegerPredicate = IntegerAttr
 // TODO: again, this should be constrained to be i1 specifically,
 //       or vector or tensor of I1 (ie, bools)
-type BoolLike = I1 | VectorType | ContainerType
+type BoolLike = I1 | VectorType | TensorType
+
 // TODO: same old same old
-type SignlessIntegerOrFloatLike = IntegerType | FloatType
+type SignlessIntegerOrFloatLike = IntegerType | FloatType | VectorType |
+  TensorType
+
 // TODO: this should be constrained to be a signless integer, or vector or tensor of a signless integer
-type SignlessFixedWidthIntegerLike = IntegerType | VectorType | ContainerType
+type SignlessFixedWidthIntegerLike = IntegerType | VectorType | TensorType
 // TODO: MemrefType here should be looked at more closely to how it is actually implemented in MLIR
 type BitcastType = SignlessIntegerOrFloatLike | MemrefType
 // TODO: this is specifically a memref type of anysignless integer or index
-type IndexCastTypeConstraint = AnyIntegerType | MemrefType
+type IndexCastTypeConstraint = SignlessIntegerOrIndexLike | MemrefType
 
 trait SameOperandsAndResultTypes extends Operation:
 
@@ -325,9 +327,9 @@ trait BooleanConditionOrMatchingShape(condition: Attribute, result: Attribute)
 \*≡==---==≡≡≡≡≡≡≡==---==≡*/
 
 case class AddF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.addf"]
     with SameOperandsAndResultTypes
@@ -335,9 +337,9 @@ case class AddF(
     with Commutative derives OpDefs
 
 case class AddI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
     val overflowFlags: OverflowFlagsAttr = OverflowFlagsAttr(OverflowFlags.none),
 ) extends DerivedOperation["arith.addi"]
     with SameOperandsAndResultTypes
@@ -345,9 +347,9 @@ case class AddI(
     with Commutative derives OpDefs
 
 case class AddUIExtendedOp(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
     val overflow: Result[BoolLike],
 ) extends DerivedOperation["arith.addui_extended"]
     with SameOperandsAndResultTypes
@@ -355,9 +357,9 @@ case class AddUIExtendedOp(
     with Commutative derives OpDefs
 
 case class AndI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[I1],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.andi"]
     with SameOperandsAndResultTypes
     with Pure
@@ -376,34 +378,34 @@ case class BitCast(
 //       -1). With no such analysis here they stay unspeculatable, which is
 //       conservative.
 case class CeilDivSi(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.ceildivsi"]
     with SameOperandsAndResultTypes
     with NoMemoryEffect derives OpDefs
 
 case class CeilDivUi(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.ceildivui"]
     with SameOperandsAndResultTypes
     with NoMemoryEffect derives OpDefs
 
 case class CmpF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[I1],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[BoolLike],
     val predicate: CmpFPredicate,
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.cmpf"]
     with Pure derives OpDefs
 
 case class CmpI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[I1],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[BoolLike],
     val predicate: CmpIPredicate,
 ) extends DerivedOperation["arith.cmpi"]
     with Pure derives OpDefs
@@ -416,35 +418,35 @@ case class Constant(
     with ConstantLike(value) derives OpDefs
 
 case class DivF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.divf"]
     with SameOperandsAndResultTypes
     with Pure derives OpDefs
 
 case class DivSI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
     val isExact: Option[UnitAttr] = None,
 ) extends DerivedOperation["arith.divsi"]
     with SameOperandsAndResultTypes
     with NoMemoryEffect derives OpDefs
 
 case class DivUI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
     val isExact: Option[UnitAttr] = None,
 ) extends DerivedOperation["arith.divui"]
     with SameOperandsAndResultTypes
     with NoMemoryEffect derives OpDefs
 
 case class ExtF(
-    val in: Operand[FloatType],
-    val out: Result[FloatType],
+    val in: Operand[FloatLike],
+    val out: Result[FloatLike],
     val fastmath: Option[FastMathFlagsAttr] = None,
 ) extends DerivedOperation["arith.extf"]
     with SameOperandsAndResultShape
@@ -468,22 +470,22 @@ case class ExtUI(
     with Pure derives OpDefs
 
 case class FloorDivSI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.floordivsi"]
     with SameOperandsAndResultTypes
     with Pure derives OpDefs
 
 case class FPToSI(
-    val in: Operand[FloatType],
+    val in: Operand[FloatLike],
     val out: Result[SignlessFixedWidthIntegerLike],
 ) extends DerivedOperation["arith.fptosi"]
     with SameOperandsAndResultShape
     with SameInputOutputTensorDims derives OpDefs
 
 case class FPToUI(
-    val in: Operand[FloatType],
+    val in: Operand[FloatLike],
     val out: Result[SignlessFixedWidthIntegerLike],
 ) extends DerivedOperation["arith.fptoui"]
     with SameOperandsAndResultShape
@@ -507,9 +509,9 @@ case class IndexCastUI(
     with Pure derives OpDefs
 
 case class MaximumF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.maximumf"]
     with SameOperandsAndResultTypes
@@ -517,9 +519,9 @@ case class MaximumF(
     with Commutative derives OpDefs
 
 case class MaxNumF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.maxnumf"]
     with SameOperandsAndResultTypes
@@ -527,27 +529,27 @@ case class MaxNumF(
     with Commutative derives OpDefs
 
 case class MaxSI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.maxsi"]
     with SameOperandsAndResultTypes
     with Pure
     with Commutative derives OpDefs
 
 case class MaxUI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.maxui"]
     with SameOperandsAndResultTypes
     with Pure
     with Commutative derives OpDefs
 
 case class MinimumF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.minimumf"]
     with SameOperandsAndResultTypes
@@ -555,9 +557,9 @@ case class MinimumF(
     with Commutative derives OpDefs
 
 case class MinNumF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.minnumf"]
     with SameOperandsAndResultTypes
@@ -565,115 +567,116 @@ case class MinNumF(
     with Commutative derives OpDefs
 
 case class MinSI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.minsi"]
     with SameOperandsAndResultTypes
     with Pure
     with Commutative derives OpDefs
 
 case class MinUI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.minui"]
     with SameOperandsAndResultTypes
     with Pure
     with Commutative derives OpDefs
 
 case class MulF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.mulf"]
     with Pure
     with Commutative derives OpDefs
 
 case class MulI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
     val overflowFlags: OverflowFlagsAttr = OverflowFlagsAttr(OverflowFlags.none),
 ) extends DerivedOperation["arith.muli"]
     with Pure
     with Commutative derives OpDefs
 
 case class MulSIExtended(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val low: Result[AnyIntegerType],
-    val high: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val low: Result[SignlessIntegerOrIndexLike],
+    val high: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.mulsi_extended"]
     with AllTypesMatch(lhs.typ, rhs.typ, low.typ, high.typ)
     with Pure
     with Commutative derives OpDefs
 
 case class MulUIExtended(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val low: Result[AnyIntegerType],
-    val high: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val low: Result[SignlessIntegerOrIndexLike],
+    val high: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.mului_extended"]
     with AllTypesMatch(lhs.typ, rhs.typ, low.typ, high.typ)
     with Pure
     with Commutative derives OpDefs
 
 case class NegF(
-    val operand: Operand[FloatType],
-    val result: Result[FloatType],
+    val operand: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.negf"]
     with Pure
     with SameOperandsAndResultTypes derives OpDefs
 
 case class OrI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[I1],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.ori"]
+    with SameOperandsAndResultTypes
     with Pure
     with Commutative derives OpDefs
 
 case class RemF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.remf"]
     with Pure
     with SameOperandsAndResultTypes derives OpDefs
 
 case class RemSI(
-    lhs: Operand[AnyIntegerType],
-    rhs: Operand[AnyIntegerType],
-    result: Result[AnyIntegerType],
+    lhs: Operand[SignlessIntegerOrIndexLike],
+    rhs: Operand[SignlessIntegerOrIndexLike],
+    result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.remsi"]
     with Pure
     with SameOperandsAndResultTypes derives OpDefs
 
 case class RemUI(
-    lhs: Operand[AnyIntegerType],
-    rhs: Operand[AnyIntegerType],
-    result: Result[AnyIntegerType],
+    lhs: Operand[SignlessIntegerOrIndexLike],
+    rhs: Operand[SignlessIntegerOrIndexLike],
+    result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.remui"]
     with Pure
     with SameOperandsAndResultTypes derives OpDefs
 
 case class ScalingExtF(
-    val in: Operand[FloatType],
-    val scale: Operand[FloatType],
-    val out: Result[FloatType],
+    val in: Operand[FloatLike],
+    val scale: Operand[FloatLike],
+    val out: Result[FloatLike],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.scaling_extf"]
     with Pure
     with SameInputOutputTensorDims derives OpDefs
 
 case class ScalingTruncF(
-    val in: Operand[FloatType],
-    val scale: Operand[FloatType],
-    val out: Result[FloatType],
+    val in: Operand[FloatLike],
+    val scale: Operand[FloatLike],
+    val out: Result[FloatLike],
     // TODO: val roundingmode: Option[RoundingModeAttr],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.scaling_truncf"]
@@ -691,26 +694,26 @@ case class SelectOp(
     with AllTypesMatch(trueValue.typ, falseValue.typ, result.typ) derives OpDefs
 
 case class ShLI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
     val overflowFlags: OverflowFlagsAttr = OverflowFlagsAttr(OverflowFlags.none),
 ) extends DerivedOperation["arith.shli"]
     with SameOperandsAndResultTypes derives OpDefs
 
 case class ShRSI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
     val isExact: Option[UnitAttr] = None,
 ) extends DerivedOperation["arith.shrsi"]
     with Pure
     with SameOperandsAndResultTypes derives OpDefs
 
 case class ShRUI(
-    val lhs: Operand[AnyIntegerType],
-    val rhs: Operand[AnyIntegerType],
-    val result: Result[AnyIntegerType],
+    val lhs: Operand[SignlessIntegerOrIndexLike],
+    val rhs: Operand[SignlessIntegerOrIndexLike],
+    val result: Result[SignlessIntegerOrIndexLike],
     val isExact: Option[UnitAttr] = None,
 ) extends DerivedOperation["arith.shrui"]
     with Pure
@@ -718,33 +721,33 @@ case class ShRUI(
 
 case class SIToFP(
     in: Operand[SignlessFixedWidthIntegerLike],
-    out: Result[FloatType],
+    out: Result[FloatLike],
 ) extends DerivedOperation["arith.sitofp"]
     with Pure
     with SameOperandsAndResultShape
     with SameInputOutputTensorDims derives OpDefs
 
 case class SubF(
-    val lhs: Operand[FloatType],
-    val rhs: Operand[FloatType],
-    val result: Result[FloatType],
+    val lhs: Operand[FloatLike],
+    val rhs: Operand[FloatLike],
+    val result: Result[FloatLike],
     val fastmath: Option[FastMathFlagsAttr] = None,
 ) extends DerivedOperation["arith.subf"]
     with Pure
     with SameOperandsAndResultTypes derives OpDefs
 
 case class SubI(
-    lhs: Operand[AnyIntegerType],
-    rhs: Operand[AnyIntegerType],
-    result: Result[AnyIntegerType],
+    lhs: Operand[SignlessIntegerOrIndexLike],
+    rhs: Operand[SignlessIntegerOrIndexLike],
+    result: Result[SignlessIntegerOrIndexLike],
     val overflowFlags: OverflowFlagsAttr = OverflowFlagsAttr(OverflowFlags.none),
 ) extends DerivedOperation["arith.subi"]
     with Pure
     with SameOperandsAndResultTypes derives OpDefs
 
 case class TruncF(
-    val in: Operand[FloatType],
-    val out: Result[FloatType],
+    val in: Operand[FloatLike],
+    val out: Result[FloatLike],
     // TODO: val roundingmode: Option[RoundingModeAttr],
     val fastmath: FastMathFlagsAttr = FastMathFlagsAttr(FastMathFlags.none),
 ) extends DerivedOperation["arith.truncf"]
@@ -762,16 +765,16 @@ case class TruncI(
 
 case class UIToFP(
     val in: Operand[SignlessFixedWidthIntegerLike],
-    val out: Result[FloatType],
+    val out: Result[FloatLike],
 ) extends DerivedOperation["arith.uitofp"]
     with SameOperandsAndResultShape
     with Pure
     with SameInputOutputTensorDims derives OpDefs
 
 case class XOrI(
-    lhs: Operand[AnyIntegerType],
-    rhs: Operand[AnyIntegerType],
-    result: Result[AnyIntegerType],
+    lhs: Operand[SignlessIntegerOrIndexLike],
+    rhs: Operand[SignlessIntegerOrIndexLike],
+    result: Result[SignlessIntegerOrIndexLike],
 ) extends DerivedOperation["arith.xori"]
     with Pure
     with SameOperandsAndResultTypes
