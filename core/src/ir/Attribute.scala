@@ -26,7 +26,19 @@ sealed trait Attribute:
   def name: String
   def prefix: String = "#"
   def customVerify(): OK[Unit] = OK()
-  def printParameters(p: Printer): Unit
+
+  /** Prints the body for a caller that supplies its own delimiters and spacing.
+    * Punctuation within the body is part of the attribute's grammar.
+    */
+  def printBody(p: Printer): Unit
+
+  /** Prints the suffix after the mnemonic, delimiters included. Both the pretty
+    * and the opaque wrapper use it. Defaults to the bracketed body.
+    */
+  def printParameters(p: Printer): Unit =
+    p.print("<")
+    printBody(p)
+    p.print(">")
 
   def customPrint(p: Printer): Unit =
     given indentLevel: Int = 0
@@ -49,16 +61,28 @@ sealed trait Attribute:
   def Err(msg: String, obj: Option[AnyRef] = Some(this)) = scair.utils
     .Err(msg, obj)
 
+/** Prints a dialect attribute or type with the opaque wrapper
+  * `#dialect<mnemonic suffix>` instead of `#dialect.mnemonic suffix`.
+  */
+trait OpaqueSyntaxAttribute extends Attribute:
+
+  override def customPrint(p: Printer): Unit =
+    val Array(dialect, mnemonic) = name.split("\\.", 2): @unchecked
+    p.print(prefix, dialect, "<", mnemonic)
+    printParameters(p)
+    p.print(">")
+
 trait TypeAttribute extends Attribute:
   override def prefix: String = "!"
 
 trait IntegerEnumAttr extends Attribute:
   def ordinalIntAttr: IntegerAttr
 
+  override def printBody(p: Printer): Unit = p.print(ordinalIntAttr)
+
   override def printParameters(p: Printer): Unit = ()
 
-  override def customPrint(p: Printer): Unit =
-    p.print(ordinalIntAttr)
+  override def customPrint(p: Printer): Unit = printBody(p)
 
 object EnumAttr:
 
@@ -71,22 +95,16 @@ abstract class EnumAttr(val enumName: String, val caseName: String)
 
   override def name: String = enumName
 
-  override def printParameters(p: Printer): Unit =
-    p.print("<", caseName, ">")
+  override def printBody(p: Printer): Unit = p.print(caseName)
 
 abstract trait ParametrizedAttribute() extends Attribute:
 
   def parameters: Seq[Attribute]
 
+  override def printBody(p: Printer): Unit = p.printListF(parameters, p.print)
+
   override def printParameters(p: Printer): Unit =
-    if parameters.size > 0 then
-      p.printListF(
-        parameters,
-        p.print,
-        "<",
-        ", ",
-        ">",
-      )
+    if parameters.nonEmpty then super.printParameters(p)
 
 object DataAttribute:
   // Make all DataAttributes implicitely convertible to their held data.
@@ -104,8 +122,7 @@ abstract trait DataAttribute[D] extends Attribute:
 
   def data: D
 
-  override def printParameters(p: Printer) =
-    p.print("<", data.toString, ">")
+  override def printBody(p: Printer): Unit = p.print(data.toString)
 
   override def equals(attr: Any): Boolean =
     (this eq attr.asInstanceOf[AnyRef]) ||
@@ -117,7 +134,15 @@ abstract trait DataAttribute[D] extends Attribute:
 
 trait AttributeCompanion[T <: Attribute]:
   def name: String
-  def parse[$: P](using Parser): P[T]
+
+  /** Parses the body emitted by `Attribute.printBody`. The caller owns the
+    * enclosing delimiters.
+    */
+  def parseBody[$: P](using Parser): P[T]
+
+  /** Parses the suffix emitted by `Attribute.printParameters`. */
+  def parse[$: P](using Parser): P[T] = P("<" ~ parseBody ~ ">")
+
   export scair.parse.whitespace
 
 trait AliasedAttribute(val alias: String) extends Attribute

@@ -338,13 +338,8 @@ def getOpCustomParse[T <: Operation: Type](
     '{ (ctx: P[Any]) ?=> $parser.parse($resNames)(using ctx, $p) }
   )
 
-def getAttrCustomParse[T <: Attribute: Type](
-    p: Expr[Parser],
-    ctx: Expr[P[Any]],
-)(using
-    quotes: Quotes
-) = Expr.summon[AttributeCustomParser[T]]
-  .map(parser => '{ $parser.parse(using $ctx, $p) })
+def getAttrCustomParser[T <: Attribute: Type](using Quotes) =
+  Expr.summon[AttributeCustomParser[T]]
 
 def getAttrDefImpl[T: Type](using quotes: Quotes): AttributeDef =
   import quotes.reflect.*

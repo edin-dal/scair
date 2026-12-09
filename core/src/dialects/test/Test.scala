@@ -3,6 +3,7 @@ package scair.dialects.test
 import scair.clair.*
 import scair.dialects.builtin.*
 import scair.ir.*
+import scair.print.Printer
 
 object TestOp extends OperationCompanion[TestOp]:
   override def name: String = "test.op"
@@ -144,12 +145,15 @@ case class SameVariadicResultSizeOp(
   * `Arith_RoundingModeAttr`, keyword for keyword, under the test namespace.
   */
 enum RoundingMode(caseName: String)
-    extends EnumAttr("test.rounding_mode", caseName):
+    extends EnumAttr("test.rounding_mode", caseName)
+    with OpaqueSyntaxAttribute:
   case ToNearestEven extends RoundingMode("to_nearest_even")
   case Downward extends RoundingMode("downward")
   case Upward extends RoundingMode("upward")
   case TowardZero extends RoundingMode("toward_zero")
   case ToNearestAway extends RoundingMode("to_nearest_away")
+
+  override def printParameters(p: Printer): Unit = p.print(" ", caseName)
 
 /** Op used to test standalone enum attributes, as a required and as an optional
   * property.

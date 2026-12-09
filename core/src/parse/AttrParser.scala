@@ -24,29 +24,34 @@ import scala.annotation.tailrec
 // ██║░░░░░ ██║░░██║ ██║░░██║ ██████╔╝ ███████╗ ██║░░██║
 // ╚═╝░░░░░ ╚═╝░░╚═╝ ╚═╝░░╚═╝ ╚═════╝░ ╚══════╝ ╚═╝░░╚═╝
 
-private inline def dialectAttributeP[$: P](using p: Parser): P[Attribute] =
-  "#" ~~ prettyDialectReferenceNameP./.flatMapTry {
-    (dialect: String, attrName: String) =>
-      p.context.getAttrCompanion(s"$dialect.$attrName") match
-        case Some(attr) =>
-          attr.parse
-        case None =>
-          Fail(
-            s"Attribute $dialect.$attrName is not defined in any supported Dialect."
-          )
-  }
+private def extendedAttributeP[$: P](isType: Boolean)(using
+    p: Parser
+): P[Attribute] =
+  val prefix = if isType then "!" else "#"
+  val kind = if isType then "Type" else "Attribute"
+  val aliases = if isType then p.typeAliases else p.attributeAliases
 
-private inline def dialectTypeP[$: P](using p: Parser): P[Attribute] =
-  "!" ~~ prettyDialectReferenceNameP./.flatMapTry {
-    (dialect: String, attrName: String) =>
-      p.context.getAttrCompanion(s"$dialect.$attrName") match
-        case Some(attr) =>
-          attr.parse
-        case None =>
-          Fail(
-            s"Type $dialect.$attrName is not defined in any supported Dialect."
-          )
-  }
+  def suffixP(dialect: String, mnemonic: String): P[Attribute] =
+    val name = s"$dialect.$mnemonic"
+    p.context.getAttrCompanion(name) match
+      case Some(companion) => companion.parse
+      case None            =>
+        Fail(s"$kind $name is not defined in any supported Dialect.")
+
+  P(
+    prefix ~~/
+      (
+        prettyDialectReferenceNameP./.flatMapTry(suffixP) |
+          // `Pass ~` skips whitespace between the mnemonic and a bare suffix.
+          (opaqueDialectReferenceNameP
+            .flatMapTry((d, m) => Pass ~ suffixP(d, m)) ~ ">") |
+          aliasNameP.flatMap { name =>
+            aliases.get(name) match
+              case Some(attr) => Pass(attr)
+              case None       => Fail(s"$kind alias $name not defined.")
+          }
+      )
+  )
 
 // [x] - attribute-entry ::= (bare-id | string-literal) (`=` attribute-value)?
 // [x] - attribute-value ::= attribute-alias | dialect-attribute | builtin-attribute
@@ -57,16 +62,8 @@ private inline def attributeEntryP[$: P](using Parser) =
   (bareIdP | stringLiteralP) ~ ("=" ~/ attributeP).orElse(UnitAttr())
 
 def attributeP[$: P](using Parser) = P(
-  typeP | builtinAttrP | dialectAttributeP | attributeAliasP
+  typeP | builtinAttrP | extendedAttributeP(isType = false)
 )
-
-private inline def attributeAliasP[$: P](using p: Parser) =
-  "#" ~~ aliasNameP.flatMap((name: String) =>
-    p.attributeAliases.get(name) match
-      case Some(attr) => Pass(attr)
-      case None       =>
-        Fail(s"Attribute alias $name not defined.")
-  )
 
 inline def attrOfOrP[A <: Attribute](default: A)(using
     Parser
@@ -115,20 +112,13 @@ inline def typeOfP[T <: TypeAttribute](using
 // [x] function-type ::= (type | type-list-parens) `->` (type | type-list-parens)
 
 def typeP[$: P](using Parser) =
-  P(builtinTypeP | dialectTypeP | typeAliasP)
+  P(builtinTypeP | extendedAttributeP(isType = true))
 
 def typeListP[$: P](using Parser) = P(typeP.rep(sep = ","))
 
 def parenTypeListP[$: P](using Parser) = P(
   "(" ~ typeListP ~ ")"
 )
-
-private inline def typeAliasP[$: P](using p: Parser) =
-  "!" ~~ aliasNameP.flatMap((name: String) =>
-    p.typeAliases.get(name) match
-      case Some(attr) => Pass(attr)
-      case None       => Fail(s"Type alias $name not defined.")
-  )
 
 /*≡==--==≡≡≡≡==--=≡≡*\
 ||    FLOAT TYPE    ||
@@ -227,10 +217,13 @@ def indexTypeP[$: P](using Parser): P[IndexType] =
 \*≡==---==≡≡≡≡==---==≡*/
 
 def complexTypeP[$: P](using Parser): P[ComplexType] =
-  P("complex<" ~ (indexTypeP | integerTypeP | floatTypeP) ~ ">")
-    .map((tpe: TypeAttribute) =>
-      ComplexType(tpe.asInstanceOf[IntegerType | IndexType | FloatType])
-    )
+  P("complex<" ~ complexTypeBodyP ~ ">")
+
+private[scair] def complexTypeBodyP[$: P](using Parser): P[ComplexType] =
+  P(
+    indexTypeP.map(ComplexType(_)) | integerTypeP.map(ComplexType(_)) |
+      floatTypeP.map(ComplexType(_))
+  )
 
 /*≡==--==≡≡≡≡≡==--=≡≡*\
 ||  ARRAY ATTRIBUTE  ||

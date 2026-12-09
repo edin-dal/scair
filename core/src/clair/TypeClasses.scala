@@ -1,6 +1,6 @@
 package scair.clair
 
-import fastparse.P
+import fastparse.*
 import scair.clair.macros.deriveAttrDefs
 import scair.clair.macros.deriveOpDefs
 import scair.ir.*
@@ -30,14 +30,12 @@ import scala.util.Try
 trait AttributeCustomParser[T <: Attribute]:
   export scair.parse.whitespace
 
-  def parse[$: P](using
-      Parser
-  ): P[T]
+  def parseBody[$: P](using Parser): P[T]
+
+  def parse[$: P](using Parser): P[T] = P("<" ~ parseBody ~ ">")
 
 trait AttrDefs[T <: Attribute] extends AttributeCompanion[T]:
   def parameters(attr: T): Seq[Attribute]
-
-  override def parse[$: P](using Parser): P[T]
 
 object AttrDefs:
 

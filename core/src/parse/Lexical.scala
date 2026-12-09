@@ -230,7 +230,7 @@ def prettyDialectReferenceNameP[$: P] = P(
 )
 
 def opaqueDialectReferenceNameP[$: P] = P(
-  (dialectNamespaceP ~ "<" ~ prettyDialectTypeOrAttReferenceNameP)
+  dialectNamespaceP ~~ "<" ~/ bareIdP
 )
 
 def dialectReferenceNameP[$: P] = P(
