@@ -251,6 +251,7 @@ object `package` extends ScairSettings with ScoverageReport with UnidocModule wi
     object gpu extends DialectModule
     object llvm extends DialectModule
     object memref extends DialectModule
+    object nvgpu extends DialectModule
     object scf extends DialectModule
     object tensor extends DialectModule
     object lingodb extends DialectModule

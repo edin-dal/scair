@@ -14,6 +14,7 @@ import scair.dialects.lingodb.*
 import scair.dialects.llvm.LLVMDialect
 import scair.dialects.math.MathDialect
 import scair.dialects.memref.MemrefDialect
+import scair.dialects.nvgpu.NVGPUDialect
 import scair.dialects.scf.SCFDialect
 import scair.dialects.tensor.TensorDialect
 import scair.dialects.test.Test
@@ -56,5 +57,6 @@ val allDialects: Seq[Dialect] =
     SubopDialect,
     LinalgDialect,
     GPUDialect,
+    NVGPUDialect,
     TensorDialect,
   )
