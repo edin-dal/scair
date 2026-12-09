@@ -47,7 +47,7 @@ case class NVVMTargetAttr(
       "triple" -> (_.print(triple)),
       "chip" -> (_.print(chip)),
       "features" -> (_.print(features)),
-      "flags" -> (_.printAttrDict(flags.entries)),
+      "flags" -> (_.print(flags)),
       "link" -> (_.print(link)),
       "verifyTarget" -> (_.print("false")),
     ).zip(parameters.zip(default.parameters)).collect {
@@ -56,7 +56,7 @@ case class NVVMTargetAttr(
     p.printListF(
       entries,
       (key, value) =>
-        p.print(key, if key == "flags" then " =" else " = ")
+        p.print(key, " = ")
         value(p),
     )
 
