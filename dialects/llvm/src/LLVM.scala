@@ -96,6 +96,34 @@ case class Constant(
 ) extends DerivedOperation["llvm.mlir.constant"]
     with Pure derives OpDefs
 
+case class AddressOf(
+    global_name: SymbolRefAttr,
+    res: Result[Ptr],
+) extends DerivedOperation["llvm.mlir.addressof"]
+    with Pure derives OpDefs
+
+case class Global(
+    global_type: TypeAttribute,
+    sym_name: StringData,
+    linkage: Linkage,
+    initializer: Region,
+    constant: Option[UnitAttr] = None,
+    dso_local: Option[UnitAttr] = None,
+    thread_local_ : Option[UnitAttr] = None,
+    externally_initialized: Option[UnitAttr] = None,
+    value: Option[Attribute] = None,
+    alignment: Option[IntegerAttr] = None,
+    addr_space: IntegerAttr = IntegerAttr(IntData(0), I32),
+    unnamed_addr: Option[IntegerAttr] = None,
+    section: Option[StringData] = None,
+    comdat: Option[SymbolRefAttr] = None,
+    dbg_exprs: Option[ArrayAttribute[Attribute]] = None,
+    visibility_ : IntegerAttr = IntegerAttr(IntData(0), I64),
+    target_specific_attrs: Option[ArrayAttribute[Attribute]] = None,
+) extends DerivedOperation["llvm.mlir.global"]
+    with IsolatedFromAbove
+    with Symbol derives OpDefs
+
 case class Zero(
     res: Result[Attribute]
 ) extends DerivedOperation["llvm.mlir.zero"]
@@ -378,6 +406,13 @@ case class SRem(
 ) extends DerivedOperation["llvm.srem"]
     with Pure derives OpDefs
 
+case class URem(
+    lhs: Operand[IntegerType | VectorType],
+    rhs: Operand[IntegerType | VectorType],
+    res: Result[IntegerType | VectorType],
+) extends DerivedOperation["llvm.urem"]
+    with Pure derives OpDefs
+
 case class FSub(
     lhs: Operand[FloatType | VectorType],
     rhs: Operand[FloatType | VectorType],
@@ -529,6 +564,35 @@ case class Select(
 ) extends DerivedOperation["llvm.select"]
     with Pure derives OpDefs
 
+case class Exp(
+    in: Operand[FloatType | VectorType],
+    res: Result[FloatType | VectorType],
+    fastmathFlags: FastmathFlagsAttr = FastmathFlagsAttr(),
+) extends DerivedOperation["llvm.intr.exp"]
+    with Pure derives OpDefs
+
+case class Log(
+    in: Operand[FloatType | VectorType],
+    res: Result[FloatType | VectorType],
+    fastmathFlags: FastmathFlagsAttr = FastmathFlagsAttr(),
+) extends DerivedOperation["llvm.intr.log"]
+    with Pure derives OpDefs
+
+case class FAbs(
+    in: Operand[FloatType | VectorType],
+    res: Result[FloatType | VectorType],
+    fastmathFlags: FastmathFlagsAttr = FastmathFlagsAttr(),
+) extends DerivedOperation["llvm.intr.fabs"]
+    with Pure derives OpDefs
+
+case class MaxNum(
+    a: Operand[FloatType | VectorType],
+    b: Operand[FloatType | VectorType],
+    res: Result[FloatType | VectorType],
+    fastmathFlags: FastmathFlagsAttr = FastmathFlagsAttr(),
+) extends DerivedOperation["llvm.intr.maxnum"]
+    with Pure derives OpDefs
+
 val LLVMDialect = summonDialect[
   (
       Ptr,
@@ -551,6 +615,8 @@ val LLVMDialect = summonDialect[
   (
       Func,
       Constant,
+      AddressOf,
+      Global,
       Zero,
       Poison,
       Add,
@@ -558,6 +624,7 @@ val LLVMDialect = summonDialect[
       Mul,
       SDiv,
       SRem,
+      URem,
       FAdd,
       FSub,
       FMul,
@@ -593,5 +660,9 @@ val LLVMDialect = summonDialect[
       CondBr,
       Return,
       Unreachable,
+      Exp,
+      Log,
+      FAbs,
+      MaxNum,
   ),
 ]
