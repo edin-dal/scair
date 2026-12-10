@@ -98,7 +98,7 @@ def enumFromOrdinalFunc[E <: scala.reflect.Enum: Type](using
 
   val companionRef = Ref(companion)
   '{ (x: Int) =>
-    ${ Select(companionRef, fromOrdSym).appliedTo('{ x }.asTerm).asExprOf[E] }
+    ${ Select(companionRef, fromOrdSym).appliedTo('x.asTerm).asExprOf[E] }
   }
 
 /** Retrieves a given Enum's companion object and returns an expression of its

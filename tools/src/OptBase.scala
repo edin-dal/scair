@@ -150,7 +150,6 @@ trait OptBase extends ToolBase[OptArgs]:
     val parsedModules = parse(parsedArgs)(input)
 
     parsedModules.foreach(parsedModule =>
-
       parsedModule match
         case OK(inputModule) =>
 
