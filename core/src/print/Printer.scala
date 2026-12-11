@@ -119,7 +119,7 @@ abstract class Printer(
     printListF(
       attrs,
       (k, v) => printAttrEntry(k, v),
-      " {",
+      "{",
       ", ",
       "}",
     )
@@ -132,7 +132,9 @@ abstract class Printer(
   def printOptionalAttrDict(
       attrs: Map[String, Attribute]
   ): Unit =
-    if attrs.nonEmpty then printAttrDict(attrs)
+    if attrs.nonEmpty then
+      print(" ")
+      printAttrDict(attrs)
 
   /** Prints the attribute dictionary of a hand-written custom syntax: the
     * operation's attributes, plus the `names` properties its syntax does not
@@ -147,7 +149,9 @@ abstract class Printer(
   ): Unit =
     names.flatMap(name => properties.get(name).map(name -> _)) match
       case Seq()     => printOptionalAttrDict(attrs)
-      case unspelled => printAttrDict(ListMap.from(attrs) ++ unspelled)
+      case unspelled =>
+        print(" ")
+        printAttrDict(ListMap.from(attrs) ++ unspelled)
 
   @targetName("printVariadicHelper")
   inline def print(
