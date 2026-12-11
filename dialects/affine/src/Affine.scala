@@ -217,36 +217,20 @@ case class LinearizeIndex(
 // trailing num_elements/stride operands are derived from the maps rather than
 // expressed as separate operand segments).
 case class DmaStart(
-    arguments: Seq[Operand[Attribute]] = Seq.empty
-) extends DerivedOperation["affine.dma_start"] derives OpDefs:
-  def src_map: AffineMapAttr = attributes("src_map").asInstanceOf[AffineMapAttr]
-  def dst_map: AffineMapAttr = attributes("dst_map").asInstanceOf[AffineMapAttr]
-  def tag_map: AffineMapAttr = attributes("tag_map").asInstanceOf[AffineMapAttr]
-
-  override def customVerify(): OK[Operation] =
-    attributes.get("src_map") match
-      case Some(_: AffineMapAttr) => OK(this)
-      case _                      => Err("src_map must be an AffineMapAttr")
-    attributes.get("dst_map") match
-      case Some(_: AffineMapAttr) => OK(this)
-      case _                      => Err("dst_map must be an AffineMapAttr")
-    attributes.get("tag_map") match
-      case Some(_: AffineMapAttr) => OK(this)
-      case _                      => Err("tag_map must be an AffineMapAttr")
+    arguments: Seq[Operand[Attribute]] = Seq.empty,
+    src_map: AffineMapAttr,
+    dst_map: AffineMapAttr,
+    tag_map: AffineMapAttr,
+) extends DerivedOperation["affine.dma_start"] derives OpDefs
 
 /*≡==---=≡≡≡≡=---=≡≡*\
 ||   DMA_WAIT OP    ||
 \*≡==----=≡≡=----==≡*/
 
 case class DmaWait(
-    arguments: Seq[Operand[Attribute]] = Seq.empty
-) extends DerivedOperation["affine.dma_wait"] derives OpDefs:
-  def tag_map: AffineMapAttr = attributes("tag_map").asInstanceOf[AffineMapAttr]
-
-  override def customVerify(): OK[Operation] =
-    attributes.get("tag_map") match
-      case Some(_: AffineMapAttr) => OK(this)
-      case _                      => Err("tag_map must be an AffineMapAttr")
+    arguments: Seq[Operand[Attribute]] = Seq.empty,
+    tag_map: AffineMapAttr,
+) extends DerivedOperation["affine.dma_wait"] derives OpDefs
 
 val AffineDialect = summonDialect[
   EmptyTuple,

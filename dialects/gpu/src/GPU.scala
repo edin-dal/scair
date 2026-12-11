@@ -22,6 +22,12 @@ enum AddressSpace(spelling: String)
   case Workgroup extends AddressSpace("workgroup")
   case Private extends AddressSpace("private")
 
+enum BarrierScope(spelling: String)
+    extends EnumAttr("gpu.barrier_scope", spelling):
+  case Subgroup extends BarrierScope("subgroup")
+  case Workgroup extends BarrierScope("workgroup")
+  case Cluster extends BarrierScope("cluster")
+
 enum Dimension(spelling: String)
     extends EnumAttr("gpu.dim", spelling)
     with OpaqueSyntaxAttribute:
@@ -106,8 +112,10 @@ case class Launch(
     clusterSizeY: Option[Operand[IndexType]] = None,
     clusterSizeZ: Option[Operand[IndexType]] = None,
     dynamicSharedMemorySize: Option[Operand[IntegerType]] = None,
+    cooperative: Option[UnitAttr] = None,
     module: Option[SymbolRefAttr] = None,
     function: Option[SymbolRefAttr] = None,
+    workgroup_attributions: Option[IntegerAttr] = None,
     asyncToken: Option[Result[AsyncTokenType]] = None,
     body: Region,
 ) extends DerivedOperation["gpu.launch"]
@@ -133,6 +141,7 @@ case class LaunchFunc(
     clusterSizeY: Option[Operand[IndexType | IntegerType]] = None,
     clusterSizeZ: Option[Operand[IndexType | IntegerType]] = None,
     dynamicSharedMemorySize: Option[Operand[IntegerType]] = None,
+    cooperative: Option[UnitAttr] = None,
     kernelOperands: Seq[Operand[Attribute]] = Seq.empty,
     asyncObject: Option[Operand[Attribute]] = None,
     asyncToken: Option[Result[AsyncTokenType]] = None,
@@ -151,9 +160,9 @@ case class Terminator()
     with Pure
     with IsTerminator derives OpDefs
 
-case class Barrier()
-    extends DerivedOperation["gpu.barrier"]
-    with AssemblyFormat["attr-dict"] derives OpDefs
+case class Barrier(
+    scope: BarrierScope = BarrierScope.Workgroup
+) extends DerivedOperation["gpu.barrier"] derives OpDefs
 
 case class Alloc(
     asyncDependencies: Seq[Operand[AsyncTokenType]] = Seq.empty,
@@ -174,6 +183,7 @@ val GPUDialect = summonDialect[
   (
       AsyncTokenType,
       AddressSpace,
+      BarrierScope,
       Dimension,
       ObjectAttr,
       SelectObjectAttr,
