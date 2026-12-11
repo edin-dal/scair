@@ -31,6 +31,16 @@ enum Dimension(spelling: String)
 
   override def printParameters(p: Printer): Unit = p.print(" ", caseName)
 
+enum ShuffleMode(spelling: String)
+    extends EnumAttr("gpu.shuffle_mode", spelling)
+    with OpaqueSyntaxAttribute:
+  case Xor extends ShuffleMode("xor")
+  case Up extends ShuffleMode("up")
+  case Down extends ShuffleMode("down")
+  case Idx extends ShuffleMode("idx")
+
+  override def printParameters(p: Printer): Unit = p.print(" ", caseName)
+
 // Only a parameter of `#gpu.object`, spelled as a keyword there.
 enum CompilationTarget(spelling: String)
     extends EnumAttr("gpu.compilation_target", spelling):
@@ -120,6 +130,17 @@ case class ThreadId(
 ) extends DerivedOperation["gpu.thread_id"]
     with Pure derives OpDefs
 
+// TODO: verify that value and shuffleResult types match
+case class Shuffle(
+    value: Operand[IntegerType | FloatType | VectorType],
+    offset: Operand[IntegerType],
+    width: Operand[IntegerType],
+    mode: ShuffleMode,
+    shuffleResult: Result[IntegerType | FloatType | VectorType],
+    valid: Result[IntegerType],
+) extends DerivedOperation["gpu.shuffle"]
+    with Pure derives OpDefs
+
 case class LaunchFunc(
     asyncDependencies: Seq[Operand[AsyncTokenType]] = Seq.empty,
     kernel: SymbolRefAttr,
@@ -175,8 +196,19 @@ val GPUDialect = summonDialect[
       AsyncTokenType,
       AddressSpace,
       Dimension,
+      ShuffleMode,
       ObjectAttr,
       SelectObjectAttr,
   ),
-  (Launch, LaunchFunc, ThreadId, Binary, Terminator, Barrier, Alloc, Dealloc),
+  (
+      Launch,
+      LaunchFunc,
+      ThreadId,
+      Shuffle,
+      Binary,
+      Terminator,
+      Barrier,
+      Alloc,
+      Dealloc,
+  ),
 ]
