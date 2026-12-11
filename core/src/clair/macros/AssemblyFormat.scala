@@ -302,12 +302,12 @@ case class VariableDirective(
             name = n,
             variadicity = Variadicity.Variadic,
           ) =>
-        '{ ${ p }.asInstanceOf[Seq[?]].size > 0 }
+        '{ $p.asInstanceOf[Seq[?]].size > 0 }
       case MayVariadicOpInputDef(
             name = n,
             variadicity = Variadicity.Optional,
           ) =>
-        '{ ${ p }.asInstanceOf[Option[?]].isDefined }
+        '{ $p.asInstanceOf[Option[?]].isDefined }
       case d: OpInputDef =>
         report.errorAndAbort(
           s"Variable directives can only be used as anchors when variadic or optional, tried to use `${d
@@ -693,8 +693,8 @@ case class AssemblyFormatDirective(
       quotes: Quotes
   ): Expr[P[Any] ?=> P[O]] =
     '{ (ctx: P[Any]) ?=>
-      ${ parseTuple(p)(using '{ ctx }) }.flatMap(parsed =>
-        ${ buildOperation(opDef, p, '{ parsed }, resNames)(using 'ctx) }
+      ${ parseTuple(p)(using 'ctx) }.flatMap(parsed =>
+        ${ buildOperation(opDef, p, 'parsed, resNames)(using 'ctx) }
           .asInstanceOf[P[O]]
       )
     }

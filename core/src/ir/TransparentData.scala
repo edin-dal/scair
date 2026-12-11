@@ -51,7 +51,7 @@ object TransparentData:
                   New(TypeTree.of[T]),
                   TypeRepr.of[T].typeSymbol.primaryConstructor,
                 ),
-                List('{ data }.asTerm),
+                List('data.asTerm),
               ).asExprOf[T]
             }
         }

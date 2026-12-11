@@ -75,7 +75,7 @@ def makeSegmentSizes[T <: MayVariadicOpInputDef: Type](
         '{
           DenseArrayAttr(
             IntegerType(IntData(32), Signless),
-            ${ arrayAttr }.map(x =>
+            $arrayAttr.map(x =>
               IntegerAttr(
                 IntData(x),
                 IntegerType(IntData(32), Signless),
@@ -190,7 +190,7 @@ def ADTFlatInputMacro[Def <: OpInputDef: Type](
         else
           // Else, preallocate an array, fill it and return.
           val array = new Array[AnyRef](size)
-          ${ fillArray(defs, '{ array }, Expr(0)) }
+          ${ fillArray(defs, 'array, Expr(0)) }
           // Every DefinedInput alternative is a reference type, so an AnyRef array
           // can safely back the covariant immutable result sequence.
           scala.collection.immutable.ArraySeq.unsafeWrapArray(array)
@@ -291,7 +291,7 @@ def customPrintMacro(
       format.print(opDef, adtOpExpr, p)
     case None =>
       '{
-        $p.printGenericMLIROperation(${ adtOpExpr }.asInstanceOf[Operation])
+        $p.printGenericMLIROperation($adtOpExpr.asInstanceOf[Operation])
       }
 
 def parseMacro[O <: Operation: Type](
@@ -418,7 +418,7 @@ def verifyMacro(
   else
     '{
       val ctx = scair.constraints.ConstraintContext()
-      ${ chain(sameSizes ++ constraints.map(_('{ ctx }))) }
+      ${ chain(sameSizes ++ constraints.map(_('ctx))) }
     }
 
 /*≡==--==≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡==--=≡≡*\
@@ -496,11 +496,11 @@ def getConstructSeq[Def <: OpInputDef: Type as d](
     op: Expr[OpDefs[?]#UnstructuredOp]
 )(using Quotes) =
   (d match
-    case '[ResultDef]     => '{ ${ op }.results }
-    case '[OperandDef]    => '{ ${ op }.operands }
-    case '[RegionDef]     => '{ ${ op }.regions.map(_.detached) }
-    case '[SuccessorDef]  => '{ ${ op }.successors }
-    case '[OpPropertyDef] => '{ ${ op }.properties.toSeq }
+    case '[ResultDef]     => '{ $op.results }
+    case '[OperandDef]    => '{ $op.operands }
+    case '[RegionDef]     => '{ $op.regions.map(_.detached) }
+    case '[SuccessorDef]  => '{ $op.successors }
+    case '[OpPropertyDef] => '{ $op.properties.toSeq }
   ).asExprOf[Seq[DefinedInput[Def]]]
 
 /** Helper to get the name of a construct definition type.
@@ -700,7 +700,7 @@ def multivariadicConstructPartitioner[Def <: OpInputDef: Type](
               properties: Map[String, Attribute],
               flat: Seq[DefinedInput[Def]],
           ) =>
-            val sizes = ${ segmentSizes }(properties, flat)
+            val sizes = $segmentSizes(properties, flat)
             flat(sizes.slice(0, ${ Expr(i) }).sum)
         }
       case Variadicity.Variadic | Variadicity.Optional =>
@@ -709,7 +709,7 @@ def multivariadicConstructPartitioner[Def <: OpInputDef: Type](
               properties: Map[String, Attribute],
               flat: Seq[DefinedInput[Def]],
           ) =>
-            val sizes = ${ segmentSizes }(properties, flat)
+            val sizes = $segmentSizes(properties, flat)
             val start = sizes.slice(0, ${ Expr(i) }).sum
             val end = start + sizes(${ Expr(i) })
             flat.slice(start, end)
@@ -768,8 +768,7 @@ def sameSizeConstructPartitioner[Def <: OpInputDef: Type](
 
   (defs zip starts).map { case (d, (singlesBefore, variadicsBefore)) =>
     val start = '{ (flat: Seq[DefinedInput[Def]]) =>
-      ${ Expr(singlesBefore) } +
-        ${ Expr(variadicsBefore) } * ${ sharedSize }(flat)
+      ${ Expr(singlesBefore) } + ${ Expr(variadicsBefore) } * $sharedSize(flat)
     }
     getConstructVariadicity(d) match
       case Variadicity.Single =>
@@ -777,7 +776,7 @@ def sameSizeConstructPartitioner[Def <: OpInputDef: Type](
           (
               properties: Map[String, Attribute],
               flat: Seq[DefinedInput[Def]],
-          ) => flat(${ start }(flat))
+          ) => flat($start(flat))
         }
       case Variadicity.Variadic | Variadicity.Optional =>
         '{
@@ -785,8 +784,8 @@ def sameSizeConstructPartitioner[Def <: OpInputDef: Type](
               properties: Map[String, Attribute],
               flat: Seq[DefinedInput[Def]],
           ) =>
-            val from = ${ start }(flat)
-            flat.slice(from, from + ${ sharedSize }(flat))
+            val from = $start(flat)
+            flat.slice(from, from + $sharedSize(flat))
         }
   }
 
@@ -898,10 +897,10 @@ def extractedConstructs[Def <: OpInputDef: Type](
   // partition the constructs according to their definitions
   val partitioned =
     constructPartitioner(defs, sameVariadicSize)
-      .map(p => '{ ${ p }($properties, $flat) })
+      .map(p => '{ $p($properties, $flat) })
 
   // extract the constructs
-  (partitioned zip defs).map((c, d) => '{ ${ constructExtractor(d) }(${ c }) })
+  (partitioned zip defs).map((c, d) => '{ ${ constructExtractor(d) }($c) })
 
 /** Return all named arguments for the primary constructor of an ADT. Those are
   * checked, in the sense that they are checked to be of the correct types and
@@ -1041,22 +1040,22 @@ def getAttrConstructor[T: Type](
   val defs = attrDef.attributes
 
   val extractedConstructs =
-    (defs.zipWithIndex.map((d, i) => '{ ${ attributes }(${ Expr(i) }) }) zip
-      defs).map { (a, d) =>
-      // expected type of the attribute
-      val tpe = d.tpe
-      tpe match
-        case '[t] =>
-          '{
-            if !${ a }.isInstanceOf[t] then
-              throw Exception(
-                s"Expected ${${ Expr(d.name) }} to be of type ${${
-                    Expr(Type.show[t])
-                  }}, got ${${ a }}"
-              )
-            ${ a }.asInstanceOf[t]
-          }
-    }
+    (defs.zipWithIndex.map((d, i) => '{ $attributes(${ Expr(i) }) }) zip defs)
+      .map { (a, d) =>
+        // expected type of the attribute
+        val tpe = d.tpe
+        tpe match
+          case '[t] =>
+            '{
+              if ! $a.isInstanceOf[t] then
+                throw Exception(
+                  s"Expected ${${ Expr(d.name) }} to be of type ${${
+                      Expr(Type.show[t])
+                    }}, got ${$a}"
+                )
+              $a.asInstanceOf[t]
+            }
+      }
 
   val args = (extractedConstructs zip attrDef.attributes)
     .map((e, d) => NamedArg(d.name, e.asTerm))
@@ -1098,7 +1097,7 @@ def deriveAttrDefs[T <: Attribute: Type](using
       override def name: String = ${ Expr(attrDef.name) }
 
       private def construct(values: Seq[Attribute])(using ctx: P[Any]): P[T] =
-        try Pass(${ getAttrConstructor[T](attrDef, '{ values }) })
+        try Pass(${ getAttrConstructor[T](attrDef, 'values) })
         catch case NonFatal(error) => Fail(error.getMessage)
 
       override def parse[$: P as ctx](using p: Parser): P[T] = ${
@@ -1108,7 +1107,7 @@ def deriveAttrDefs[T <: Attribute: Type](using
               given Whitespace = scair.parse.whitespace
               given Parser = p
               ("<" ~/ attributeP.rep(sep = ",") ~ ">").orElse(Seq())
-                .map(x => ${ getAttrConstructor[T](attrDef, '{ x }) })
+                .map(x => ${ getAttrConstructor[T](attrDef, 'x) })
             }
           )
       }
@@ -1126,7 +1125,7 @@ def deriveAttrDefs[T <: Attribute: Type](using
       }
 
       def parameters(attr: T): Seq[Attribute] = ${
-        parametersMacro(attrDef, '{ attr })
+        parametersMacro(attrDef, 'attr)
       }
   }
 
@@ -1148,32 +1147,32 @@ def deriveOpDefs[T <: Operation: Type](using
         $summonedPatterns
 
       def operands(adtOp: T): Seq[Value[Attribute]] =
-        ${ operandsMacro(opDef, '{ adtOp }) }
+        ${ operandsMacro(opDef, 'adtOp) }
       def successors(adtOp: T): Seq[Block] =
-        ${ successorsMacro(opDef, '{ adtOp }) }
+        ${ successorsMacro(opDef, 'adtOp) }
       def results(adtOp: T): Seq[Result[Attribute]] =
-        ${ resultsMacro(opDef, '{ adtOp }) }
+        ${ resultsMacro(opDef, 'adtOp) }
       def regions(adtOp: T): Seq[Region] =
-        ${ regionsMacro(opDef, '{ adtOp }) }
+        ${ regionsMacro(opDef, 'adtOp) }
       def properties(adtOp: T): Map[String, Attribute] =
-        ${ propertiesMacro(opDef, '{ adtOp }) }
+        ${ propertiesMacro(opDef, 'adtOp) }
 
       def name: String = ${ Expr(opDef.name) }
 
       def customPrint(adtOp: T, p: Printer): Unit =
-        ${ customPrintMacro(opDef, '{ adtOp }, '{ p }) }
+        ${ customPrintMacro(opDef, 'adtOp, 'p) }
 
       def constraintVerify(adtOp: T): OK[Operation] =
         ${
-          verifyMacro(opDef, '{ adtOp })
+          verifyMacro(opDef, 'adtOp)
         }
 
       override def parse[$: P as ctx](
           resNames: Seq[String]
       )(using p: Parser): P[T] =
         ${
-          (getOpCustomParse[T]('{ p }, '{ resNames })
-            .getOrElse(parseMacro[T](opDef, '{ p }, '{ resNames })))
+          (getOpCustomParse[T]('p, 'resNames)
+            .getOrElse(parseMacro[T](opDef, 'p, 'resNames)))
         }(using ctx)
 
       def apply(
@@ -1189,11 +1188,11 @@ def deriveOpDefs[T <: Operation: Type](using
           val structured = ${
             tryConstruct(
               opDef,
-              '{ operands },
-              '{ results },
-              '{ regions },
-              '{ successors },
-              '{ properties },
+              'operands,
+              'results,
+              'regions,
+              'successors,
+              'properties,
             )
           }
           structured.attributes ++= attributes
@@ -1223,7 +1222,7 @@ def deriveOpDefs[T <: Operation: Type](using
 
       def structure(unstrucOp: UnstructuredOp): T =
         ${
-          fromUnstructuredOperationMacro[T](opDef, '{ unstrucOp })
+          fromUnstructuredOperationMacro[T](opDef, 'unstrucOp)
         } match
           case adt: DerivedOperation[?] =>
             adt.attributes ++= unstrucOp.attributes

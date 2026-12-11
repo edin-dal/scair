@@ -576,23 +576,24 @@ private def genericOperationP[$: P](
         ")" ~/ successorListP.orElse(Seq.empty).flatMap(successors =>
           propertiesP.orElse(Map.empty).flatMap(properties =>
             regionListP.orElse(Seq.empty).flatMap(regions =>
-              optionalAttributesP.flatMap(attributes =>
-                ":" ~/ genericOperandsTypesP(
-                  operandsNames
-                ).flatMap(operands =>
-                  ("->" ~/ genericResultsTypesP(resultsNames))
-                    .map((results: Seq[Result[Attribute]]) =>
-                      opCompanion(
-                        operands,
-                        successors,
-                        results,
-                        regions,
-                        properties,
-                        attributes,
+              optionalAttributesP
+                .flatMap(attributes =>
+                  ":" ~/ genericOperandsTypesP(
+                    operandsNames
+                  ).flatMap(operands =>
+                    ("->" ~/ genericResultsTypesP(resultsNames))
+                      .map((results: Seq[Result[Attribute]]) =>
+                        opCompanion(
+                          operands,
+                          successors,
+                          results,
+                          regions,
+                          properties,
+                          attributes,
+                        )
                       )
-                    )
+                  )
                 )
-              )
             )
           )
         )

@@ -1,4 +1,4 @@
-//| mill-version: 1.3.1-native
+//| mill-version: 1.4.1-native
 //| mill-opts: ["-DPATH={$PATH}"]
 //| mvnDeps:
 //|   - com.goyeau::mill-scalafix_mill1:0.6.2
@@ -126,7 +126,7 @@ trait GraalScairModule extends ScairSettings with NativeImageModule:
 trait NativeScairModule(scairModule: ModuleRef[ScairModule]) extends ScairSettings with ScalaNativeModule with SonatypeCentralPublishModule
     with PlatformScalaModule:
   override def enableBsp = false
-  override def scalaNativeVersion = "0.5.12"
+  override def scalaNativeVersion = "0.5.13"
   
   override def mvnDeps = scairModule().mvnDeps
   override def generatedSources: Simple[Seq[PathRef]] =
@@ -222,7 +222,7 @@ object `package` extends ScairSettings with ScoverageReport with UnidocModule wi
   override def unidocOptions =
     super.unidocOptions() ++ Seq("-snippet-compiler:compile", "-siteroot", (rootPath/"docs").toString())
 
-  override def unidocVersion = Task { Some("0.6.1") }
+  override def unidocVersion = Task { Some("0.6.2") }
   override def unidocDocumentTitle = Task { "ScaIR" }
 
 
