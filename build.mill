@@ -250,9 +250,13 @@ object `package` extends ScairSettings with ScoverageReport with UnidocModule wi
     object func extends DialectModule
     object gpu extends DialectModule
     object llvm extends DialectModule
+    object nvvm extends DialectModule:
+      override def dialectDeps = Seq(llvm)
     object memref extends DialectModule
+    object nvgpu extends DialectModule
     object scf extends DialectModule
     object tensor extends DialectModule
+    object vector extends DialectModule
     object lingodb extends DialectModule
     object linalg extends DialectModule
     object math extends DialectModule:

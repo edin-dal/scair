@@ -150,6 +150,7 @@ case class AttrDictDirective(
       val attrs = $printed
       if attrs.nonEmpty then
         $printKeyword
+        $p.print(" ")
         $p.printAttrDict(attrs)
     }
 
