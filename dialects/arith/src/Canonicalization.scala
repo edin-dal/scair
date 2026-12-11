@@ -107,8 +107,8 @@ val MulIMulIConstant = pattern {
 // MulI folding patterns
 val MulIFold = pattern {
   // muli(x, 0) -> 0
-  case MulI(lhs = x, rhs = Owner(Constant(IntegerAttr(IntData(0), _), _))) =>
-    Constant(IntegerAttr(IntData(0), x.typ), Result(x.typ))
+  case MulI(lhs = x, rhs = Owner(Constant(IntegerAttr(IntData(0), t), _))) =>
+    Constant(IntegerAttr(IntData(0), t), Result(x.typ))
   // muli(x, 1) -> x
   case MulI(lhs = x, rhs = Owner(Constant(IntegerAttr(IntData(1), _), _))) =>
     (Seq(), Seq(x))
@@ -128,8 +128,8 @@ given CanonicalizationPatterns[MulI](
 // SubI folding patterns
 val SubIFold = pattern {
   // subi(x,x) -> 0
-  case SubI(lhs = x, rhs = y) if x eq y =>
-    Constant(IntegerAttr(IntData(0), x.typ), Result(x.typ))
+  case SubI(lhs = x, rhs = y, result = Result(t: AnyIntegerType)) if x eq y =>
+    Constant(IntegerAttr(IntData(0), t), Result(t))
   // subi(x,0) -> x
   case SubI(lhs = x, rhs = Owner(Constant(IntegerAttr(IntData(0), _), _))) =>
     (Seq(), Seq(x))
@@ -219,10 +219,11 @@ val SubISubILHSRHSLHS = pattern {
   case SubI(
         lhs = Owner(SubI(lhs = a, rhs = b)),
         rhs = aa,
+        result = Result(t: AnyIntegerType),
       ) if a eq aa =>
-    val cv = Result(a.typ)
+    val cv = Result(t)
     Seq(
-      Constant(IntegerAttr(IntData(0), a.typ), cv),
+      Constant(IntegerAttr(IntData(0), t), cv),
       SubI(cv, b, Result(b.typ)),
     )
 }
