@@ -382,7 +382,6 @@ case class Func(
     with IsolatedFromAbove
     with Symbol derives OpDefs
 
-// Definitions and traits follow LLVMOps.td at llvmorg-22.1.1.
 case class Sub(
     lhs: Operand[IntegerType | VectorType],
     rhs: Operand[IntegerType | VectorType],

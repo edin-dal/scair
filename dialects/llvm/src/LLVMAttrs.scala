@@ -51,7 +51,6 @@ given AttributeCustomParser[DereferenceableAttr]:
       )
     }
 
-// Spelling and cases from LLVMEnums.td at llvmorg-22.1.1.
 enum CConv(spelling: String) extends EnumAttr("llvm.cconv", spelling):
   case C extends CConv("ccc")
   case Fast extends CConv("fastcc")
@@ -103,7 +102,6 @@ enum CConv(spelling: String) extends EnumAttr("llvm.cconv", spelling):
   case AMDGPU_Gfx extends CConv("amdgpu_gfxcc")
   case M68k_INTR extends CConv("m68k_intrcc")
 
-// Spelling and cases from LLVMEnums.td at llvmorg-22.1.1.
 enum Linkage(spelling: String) extends EnumAttr("llvm.linkage", spelling):
   case External extends Linkage("external")
   case AvailableExternally extends Linkage("available_externally")
@@ -117,7 +115,6 @@ enum Linkage(spelling: String) extends EnumAttr("llvm.linkage", spelling):
   case ExternWeak extends Linkage("extern_weak")
   case Common extends Linkage("common")
 
-// Spelling and cases from LLVMEnums.td at llvmorg-22.1.1.
 enum TailCallKind(spelling: String)
     extends EnumAttr("llvm.tailcallkind", spelling):
   case None extends TailCallKind("none")
