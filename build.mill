@@ -252,6 +252,7 @@ object `package` extends ScairSettings with ScoverageReport with UnidocModule wi
     object llvm extends DialectModule
     object nvvm extends DialectModule:
       override def dialectDeps = Seq(llvm)
+    object rocdl extends DialectModule
     object memref extends DialectModule
     object nvgpu extends DialectModule
     object scf extends DialectModule

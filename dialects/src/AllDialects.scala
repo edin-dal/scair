@@ -16,6 +16,7 @@ import scair.dialects.math.MathDialect
 import scair.dialects.memref.MemrefDialect
 import scair.dialects.nvgpu.NVGPUDialect
 import scair.dialects.nvvm.NVVMDialect
+import scair.dialects.rocdl.ROCDLDialect
 import scair.dialects.scf.SCFDialect
 import scair.dialects.tensor.TensorDialect
 import scair.dialects.test.Test
@@ -53,6 +54,7 @@ val allDialects: Seq[Dialect] =
     CfDialect,
     LLVMDialect,
     NVVMDialect,
+    ROCDLDialect,
     SCFDialect,
     DbDialect,
     TuplesDialect,
