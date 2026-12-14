@@ -19,7 +19,7 @@ runs:
     id: version
     shell: bash
     env:
-      MLIR_VERSION: llvmorg-22.1.1
+      MLIR_VERSION: llvmorg-23.1.7
     run: |
       echo "version=$MLIR_VERSION" >> "$GITHUB_OUTPUT"
       echo "cache-key=mlir-${{ runner.os }}-$MLIR_VERSION" >> "$GITHUB_OUTPUT"
