@@ -30,7 +30,7 @@ class DialectConversionTest extends AnyFlatSpec:
     case op if names.contains(op.name) =>
       UnregisteredOperation(op.name)(
         operands = adaptor.operands,
-        results = op.results.map(r => Result(convertType(r.typ))),
+        results = op.results.flatMap(r => convertTypes(r.typ)).map(Result(_)),
         regions = op.detachedRegions,
       )
   }
@@ -371,4 +371,183 @@ class DialectConversionTest extends AnyFlatSpec:
   }) : () -> ()
 }
 """
+  }
+
+  /*≡==--==≡≡≡≡≡≡≡==--=≡≡*\
+  ||   1:N conversions   ||
+  \*≡==---==≡≡≡≡≡==---==≡*/
+
+  val i64ToI32s = typeConversion { case I64 => Seq(I32, I32) }
+  val indexToNothing = typeConversion { case _: IndexType => Seq() }
+
+  "A block argument converting 1:2" should
+    "feed both values to converted users, and a 2:1 cast to others" in {
+      converted(
+        """
+"test.region"() ({
+^bb0(%arg: i64):
+  "test.consume"(%arg) : (i64) -> ()
+  "test.sink"(%arg) : (i64) -> ()
+}) : () -> ()
+""",
+        Seq(i64ToI32s),
+        Seq(convertNamed("test.region", "test.consume")),
+      ) shouldEqual """builtin.module {
+  "test.region"() ({
+  ^bb0(%0: i32, %1: i32):
+    %2 = "builtin.unrealized_conversion_cast"(%0, %1) : (i32, i32) -> i64
+    "test.consume"(%0, %1) : (i32, i32) -> ()
+    "test.sink"(%2) : (i64) -> ()
+  }) : () -> ()
+}
+"""
+    }
+
+  "A result converting 1:2" should
+    "be replaced by both values, and cast back once for all others" in {
+      converted(
+        """
+%0 = "test.produce"() : () -> i64
+"test.consume"(%0) : (i64) -> ()
+"test.sink"(%0) : (i64) -> ()
+"test.other"(%0) : (i64) -> ()
+""",
+        Seq(i64ToI32s),
+        Seq(convertNamed("test.produce", "test.consume")),
+      ) shouldEqual """builtin.module {
+  %0, %1 = "test.produce"() : () -> (i32, i32)
+  %2 = "builtin.unrealized_conversion_cast"(%0, %1) : (i32, i32) -> i64
+  "test.consume"(%0, %1) : (i32, i32) -> ()
+  "test.sink"(%2) : (i64) -> ()
+  "test.other"(%2) : (i64) -> ()
+}
+"""
+    }
+
+  "An unconverted value read by a converted user" should "get a 1:2 cast" in {
+    converted(
+      """
+%0 = "test.produce"() : () -> i64
+"test.consume"(%0) : (i64) -> ()
+""",
+      Seq(i64ToI32s),
+      Seq(convertNamed("test.consume")),
+    ) shouldEqual """builtin.module {
+  %0 = "test.produce"() : () -> i64
+  %1, %2 = "builtin.unrealized_conversion_cast"(%0) : (i64) -> (i32, i32)
+  "test.consume"(%1, %2) : (i32, i32) -> ()
+}
+"""
+  }
+
+  "A result converting 1:0" should
+    "vanish, cast from nothing where it was defined" in {
+      converted(
+        """
+"test.before"() : () -> ()
+%0 = "test.produce"() : () -> index
+"test.after"() : () -> ()
+"test.consume"(%0) : (index) -> ()
+"test.sink"(%0) : (index) -> ()
+""",
+        Seq(indexToNothing),
+        Seq(convertNamed("test.produce", "test.consume")),
+      ) shouldEqual """builtin.module {
+  "test.before"() : () -> ()
+  "test.produce"() : () -> ()
+  %0 = "builtin.unrealized_conversion_cast"() : () -> index
+  "test.after"() : () -> ()
+  "test.consume"() : () -> ()
+  "test.sink"(%0) : (index) -> ()
+}
+"""
+    }
+
+  "A 1:0 result replaced by nothing at all" should
+    "be cast from nothing where its operation was" in {
+      converted(
+        """
+"test.before"() : () -> ()
+%0 = "test.produce"() : () -> index
+"test.after"() : () -> ()
+"test.sink"(%0) : (index) -> ()
+""",
+        Seq(indexToNothing),
+        Seq(conversionPattern {
+          case op if op.name == "test.produce" => (Seq(), Seq())
+        }),
+      ) shouldEqual """builtin.module {
+  "test.before"() : () -> ()
+  %0 = "builtin.unrealized_conversion_cast"() : () -> index
+  "test.after"() : () -> ()
+  "test.sink"(%0) : (index) -> ()
+}
+"""
+    }
+
+  "A result replaced by one value repeated" should "map to that value twice" in {
+    converted(
+      """
+%0 = "test.produce"() : () -> i64
+"test.consume"(%0) : (i64) -> ()
+""",
+      Seq(i64ToI32s),
+      Seq(
+        conversionPattern {
+          case op if op.name == "test.produce" =>
+            val half = UnregisteredOperation("test.half")(
+              results = Seq(Result(I32))
+            )
+            (half, Seq(half.results.head, half.results.head))
+        },
+        convertNamed("test.consume"),
+      ),
+    ) shouldEqual """builtin.module {
+  %0 = "test.half"() : () -> i32
+  "test.consume"(%0, %0) : (i32, i32) -> ()
+}
+"""
+  }
+
+  "A result replaced 1:1 although its type converts 1:2" should
+    "be cast to the converted types for converted users" in {
+      converted(
+        """
+%0 = "test.produce"() : () -> i64
+"test.consume"(%0) : (i64) -> ()
+""",
+        Seq(i64ToI32s),
+        Seq(
+          conversionPattern {
+            case op if op.name == "test.produce" =>
+              UnregisteredOperation("test.wide")(results = Seq(Result(I64)))
+          },
+          convertNamed("test.consume"),
+        ),
+      ) shouldEqual """builtin.module {
+  %0 = "test.wide"() : () -> i64
+  %1, %2 = "builtin.unrealized_conversion_cast"(%0) : (i64) -> (i32, i32)
+  "test.consume"(%1, %2) : (i32, i32) -> ()
+}
+"""
+    }
+
+  "convertType on a type converting 1:2" should "throw" in {
+    val thrown =
+      intercept[Exception](TypeConverter(Seq(i64ToI32s)).convertType(I64))
+    thrown.getMessage should include("converts to 2 types, not one")
+  }
+
+  "The adaptor's single accessor on an operand converting 1:2" should "throw" in {
+    val module = parseModule("""
+%0 = "test.produce"() : () -> i64
+"test.consume"(%0) : (i64) -> ()
+""")
+    val single = conversionPattern {
+      case op if op.name == "test.consume" =>
+        UnregisteredOperation("test.consume")(operands = Seq(adaptor(0)))
+    }
+    val thrown =
+      intercept[Exception](convert(module, Seq(i64ToI32s), Seq(single)))
+    thrown.getMessage should include("converts to 2 values, not one")
   }

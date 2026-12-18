@@ -1,5 +1,6 @@
 package scair.passes
 
+import scair.passes.arm_sme_vector_legalization.ArmSMEVectorLegalization
 import scair.passes.benchmark_constant_folding.BenchmarkConstantFolding
 import scair.passes.canonicalization.Canonicalize
 import scair.passes.cdt.DummyPass
@@ -32,6 +33,7 @@ import scair.transformations.summonPasses
 
 val allPasses = summonPasses[
   (
+      ArmSMEVectorLegalization,
       BenchmarkConstantFolding,
       CommonSubexpressionElimination,
       ConvertArithToLLVM,

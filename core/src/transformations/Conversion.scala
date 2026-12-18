@@ -18,9 +18,11 @@ import scala.collection.mutable
 ||   Type conversion   ||
 \*≡==---==≡≡≡≡≡==---==≡*/
 
-/** Attempts to convert an attribute using the enclosing type converter. */
+/** Attempts to convert an attribute using the enclosing type converter: to one
+  * attribute, or to several (possibly none).
+  */
 type TypeConversionPattern =
-  (Attribute, TypeConverter) => Option[Attribute]
+  (Attribute, TypeConverter) => Option[Attribute | Seq[Attribute]]
 
 /** Defines a TypeConversionPattern from a partial function on attributes.
   *
@@ -31,27 +33,59 @@ type TypeConversionPattern =
   *   MemRefType(convertType(element), shape)
   * }
   * }}}
+  *
+  * Returning a `Seq` converts 1:N:
+  * {{{
+  * typeConversion { case ComplexType(element) => Seq(element, element) }
+  * }}}
   */
 inline def typeConversion(
-    inline partial: TypeConverter ?=> PartialFunction[Attribute, Attribute]
+    inline partial: TypeConverter ?=> PartialFunction[
+      Attribute,
+      Attribute | Seq[Attribute],
+    ]
 ): TypeConversionPattern =
   (attr, converter) => partial(using converter).lift(attr)
 
-/** Maps attributes to the attributes they convert to, 1:1.
+/** Maps attributes to the attributes they convert to, 1:N.
   *
-  * `convertType` is total: an attribute no pattern matches converts to itself.
+  * `convertTypes` is total: an attribute no pattern matches converts to itself.
   */
 final class TypeConverter(val patterns: Seq[TypeConversionPattern]):
 
-  def convertType(attr: Attribute): Attribute =
+  def convertTypes(attr: Attribute): Seq[Attribute] =
     // Not `getOrElseUpdate`: a pattern may recurse into `convertType` for a
     // nested attribute, and reentering `getOrElseUpdate` is undefined.
-    patterns.view.flatMap(pattern => pattern(attr, this)).headOption
-      .getOrElse(attr)
+    patterns.view.flatMap(pattern => pattern(attr, this)).headOption match
+      case Some(single: Attribute)               => Seq(single)
+      case Some(many: Seq[Attribute] @unchecked) => many
+      case None                                  => Seq(attr)
+
+  /** The one attribute `attr` converts to; throws if it converts 1:N. */
+  def convertType(attr: Attribute): Attribute =
+    convertTypes(attr) match
+      case Seq(single) => single
+      case many        =>
+        throw new Exception(
+          s"Type $attr converts to ${many.length} types, not one; " +
+            "use convertTypes."
+        )
 
 /** The converter in scope, for use in the body of a conversion pattern. */
 def convertType(attr: Attribute)(using converter: TypeConverter): Attribute =
   converter.convertType(attr)
+
+/** The converter in scope, for use in the body of a conversion pattern. */
+def convertTypes(attr: Attribute)(using
+    converter: TypeConverter
+): Seq[Attribute] =
+  converter.convertTypes(attr)
+
+/** Whether the converter in scope changes any of `types`: the operation holding
+  * them is illegal, in the sense of upstream MLIR's dynamic legality.
+  */
+def convertsAny(types: Seq[Attribute])(using TypeConverter): Boolean =
+  types.exists(typ => convertTypes(typ) != Seq(typ))
 
 /*≡==--==≡≡≡≡≡≡≡≡≡≡≡≡≡==--=≡≡*\
 ||   Operation conversion   ||
@@ -59,25 +93,38 @@ def convertType(attr: Attribute)(using converter: TypeConverter): Attribute =
 
 /** The operands of the matched operation, converted.
   *
-  * Invariant: `operands(i).typ == convertType(op.operands(i).typ)`. An operand
-  * whose defining operation was itself converted is the converted value; one
-  * that was not is bridged by a materialized cast.
+  * Invariant: `values(i).map(_.typ) == convertTypes(op.operands(i).typ)`. An
+  * operand whose defining operation was itself converted is the converted
+  * values; one that was not is bridged by a materialized cast.
   *
   * The operands are materialized on first read, so a pattern that never reads
   * them never causes a cast to be emitted.
   */
 final class Adaptor private[transformations] (
-    private val materialise: () => Seq[Value[Attribute]]
+    private val materialise: () => Seq[Seq[Value[Attribute]]]
 ):
 
-  lazy val operands: Seq[Value[Attribute]] = materialise()
+  private lazy val groups: Seq[Seq[Value[Attribute]]] = materialise()
 
-  /** The converted operand at `index`, ascribed to the type the operation built
-    * from it expects: its type is only known to be the converted one at run
-    * time, so, like a derived operation's own accessors, this is unchecked.
+  /** The values operand `index` converts to. */
+  def values(index: Int): Seq[Value[Attribute]] = groups(index)
+
+  /** The values every operand converts to, in order. */
+  lazy val operands: Seq[Value[Attribute]] = groups.flatten
+
+  /** The one value operand `index` converts to, ascribed to the type the
+    * operation built from it expects: its type is only known to be the
+    * converted one at run time, so, like a derived operation's own accessors,
+    * this is unchecked. Throws if the operand converts 1:N.
     */
   def apply[T <: Attribute](index: Int): Operand[T] =
-    operands(index).asInstanceOf[Operand[T]]
+    values(index) match
+      case Seq(single) => single.asInstanceOf[Operand[T]]
+      case many        =>
+        throw new Exception(
+          s"Operand $index converts to ${many.length} values, not one; " +
+            "use values."
+        )
 
 /** The adaptor in scope, for use in the body of a conversion pattern. */
 def adaptor(using a: Adaptor): Adaptor = a
@@ -101,6 +148,10 @@ type ConversionPattern =
   *   - `PatternAction.Erase`: drop the matched operation
   *   - `PatternAction.Abort`, or not matching at all: leave the operation to
   *     the next pattern, and to the driver if no pattern converts it
+  *
+  * The replacing values are flat: a result converting 1:N is replaced by N
+  * consecutive values, as `convertTypes` of its type gives them. A list of
+  * exactly one value per result is also accepted, whatever the converter says.
   *
   * The converter and the adaptor are in scope:
   * {{{
@@ -127,8 +178,9 @@ inline def conversionPattern(
 /** A one-shot dialect conversion.
   *
   * Each region is converted in place, block by block: a block whose argument
-  * types convert is given fresh arguments of the converted types, and every
-  * operation is swept in turn. An operation is placed in one of three ways:
+  * types convert is given fresh arguments of the converted types - one argument
+  * may become several, or none - and every operation is swept in turn. An
+  * operation is placed in one of three ways:
   *
   *   - converted by a pattern, from the converted operands the adaptor carries;
   *   - left as is, when no pattern converts it and none of its operands was
@@ -137,7 +189,9 @@ inline def conversionPattern(
   *     such operand cast back to the type it had.
   *
   * Casts are therefore only emitted where converted and unconverted operations
-  * meet; a region that converts end to end emits none.
+  * meet; a region that converts end to end emits none. A cast is an
+  * `unrealized_conversion_cast` from the values a value converted to back to
+  * it, N:1, or from an unconverted value to the types it converts to, 1:N.
   *
   * A block is given a converted signature only when the operation holding its
   * region was itself converted, so that a conversion does not rewrite the
@@ -145,7 +199,7 @@ inline def conversionPattern(
   *
   * Two invariants hold of every materialized cast:
   *
-  *   - `adaptor.operands(i).typ == convertType(op.operands(i).typ)`, so a
+  *   - `adaptor.values(i).map(_.typ) == convertTypes(op.operands(i).typ)`, so a
   *     pattern always builds on operands of the types it converts to, even
   *     where the defining operation was left unconverted.
   *   - a cast is inserted at the definition of the value it converts, not at
@@ -159,29 +213,31 @@ final class ConversionDriver(
     val patterns: Seq[ConversionPattern],
 ):
 
-  /** Values that have been converted, keyed by the value they replace. */
+  /** The values a converted value was replaced by, keyed by the value. */
   private val valueMap =
-    mutable.Map.empty[Value[Attribute], Value[Attribute]]
+    mutable.Map.empty[Value[Attribute], Seq[Value[Attribute]]]
 
   /** Blocks given a converted signature. Only holds blocks whose argument types
     * actually changed.
     */
   private val retyped = mutable.HashSet.empty[Block]
 
-  /** Casts materialized, keyed by the value cast and the type cast to - the
-    * converted type for a pattern, or the original one for an unconverted user.
+  /** Casts materialized, keyed by the original value and the types cast to -
+    * its converted types for a pattern, or its own type for an unconverted
+    * user.
     */
-  private val casts =
-    mutable.Map.empty[(Value[Attribute], Attribute), Value[Attribute]]
+  private val casts = mutable.Map
+    .empty[(Value[Attribute], Seq[Attribute]), Seq[Value[Attribute]]]
 
-  /** The last cast materialized for a value a given operation or block defines.
-    * Without it every cast would go immediately after the definition, so a
-    * definition needing several would emit them in reverse.
+  /** Where the next cast for a value a given operation or block defines goes:
+    * after the operation held, or at the start of the block held. Without it
+    * every cast would go immediately after the definition, so a definition
+    * needing several would emit them in reverse.
     *
     * The anchor is kept rather than an `InsertPoint`, which captures its
     * neighbour eagerly and would go stale as the block is swept.
     */
-  private val lastCast = mutable.Map.empty[Operation | Block, Operation]
+  private val lastCast = mutable.Map.empty[Operation | Block, Operation | Block]
 
   def convert(root: Operation): Unit =
     root.regions.foreach(convertRegion(_, convertSignatures = false))
@@ -190,25 +246,28 @@ final class ConversionDriver(
   ||   Materialization   ||
   \*≡==---==≡≡≡≡≡==---==≡*/
 
-  /** The value `value` converted to `target`, casting if it is not already of
-    * that type. One cast is shared by every use of a given value at a given
-    * type.
+  /** `original`, held as `values`, as values of the `targets` types, casting if
+    * they are not already of those types. One cast is shared by every use of a
+    * given value at given types.
     */
   private def materialize(
-      value: Value[Attribute],
-      target: Attribute,
-  ): Value[Attribute] =
-    if value.typ == target then value
+      original: Value[Attribute],
+      values: Seq[Value[Attribute]],
+      targets: Seq[Attribute],
+  ): Seq[Value[Attribute]] =
+    if values.map(_.typ) == targets then values
     else
       casts.getOrElseUpdate(
-        (value, target), {
+        (original, targets), {
           val cast = UnrealizedConversionCastOp(
-            inputs = Seq(value),
-            outputs = Seq(Result(target)),
+            inputs = values,
+            outputs = targets.map(Result(_)),
           )
           // Inserted at the definition rather than at the use, so that the
-          // cast dominates every use of `value` and all of them can share it.
-          val owner: Operation | Block = value.owner match
+          // cast dominates every use of `original` and all of them can share
+          // it. A replaced operation's anchor was recorded when it was erased.
+          val owner: Operation | Block = original.owner match
+            case Some(owner: Operation) if lastCast.contains(owner) => owner
             case Some(owner: Operation) if owner.containerBlock.isDefined =>
               owner
             case Some(block: Block) => block
@@ -218,8 +277,8 @@ final class ConversionDriver(
               // any block is swept. So a value is always defined - and placed -
               // before it is read, unless the input violates dominance.
               throw new Exception(
-                s"Cannot convert a value to $target before it is defined; " +
-                  "the input does not respect dominance."
+                s"Cannot convert a value to ${targets.mkString(", ")} " +
+                  "before it is defined; the input does not respect dominance."
               )
 
           lastCast.getOrElse(owner, owner) match
@@ -228,7 +287,7 @@ final class ConversionDriver(
               RewriteMethods.insertOpsAt(InsertPoint.atStartOf(block), cast)
           lastCast(owner) = cast
 
-          cast.outputs.head
+          cast.outputs
         },
       )
 
@@ -248,23 +307,33 @@ final class ConversionDriver(
     // Convert every signature first, so that a value defined by a block
     // argument is mapped - and a branch to a retyped block is caught - before
     // any block is swept.
-    if convertSignatures then
-      for block <- region.blocks do
-        block.arguments.mapInPlace { arg =>
-          val typ = typeConverter.convertType(arg.typ)
-          if typ == arg.typ then arg
-          else
-            val fresh = BlockArgument(typ)
-            fresh.owner = Some(block)
-            valueMap(arg) = fresh
-            retyped += block
-            fresh
-        }
+    if convertSignatures then region.blocks.foreach(convertSignature)
 
     // Snapshotted: placing an operation inserts replacements and casts, which
     // are not to be placed themselves.
     for block <- dominanceOrder(region); op <- block.operations.toSeq do
       place(op)
+
+  /** Give `block` one fresh argument per type each argument converts to. */
+  private def convertSignature(block: Block): Unit =
+    val converted = block.arguments.toSeq.map { arg =>
+      val types = typeConverter.convertTypes(arg.typ)
+      if types == Seq(arg.typ) then Seq(arg)
+      else
+        val fresh = types.map { typ =>
+          val argument = BlockArgument(typ)
+          argument.owner = Some(block)
+          argument
+        }
+        valueMap(arg) = fresh
+        fresh
+    }
+    if block.arguments.lazyZip(converted)
+        .exists((arg, fresh) => fresh != Seq(arg))
+    then
+      block.arguments.clear()
+      block.arguments ++= converted.flatten
+      retyped += block
 
   /** The blocks of `region`, entry first, in depth-first pre-order of the CFG
     * their terminators describe - so every block comes after its dominators.
@@ -289,11 +358,11 @@ final class ConversionDriver(
   \*≡==---==≡≡≡≡≡==---==≡*/
 
   private def place(op: Operation): Unit =
-    val mapped = op.operands.map(v => valueMap.getOrElse(v, v))
+    val mapped = op.operands.map(v => valueMap.getOrElse(v, Seq(v)))
 
     val adaptor = Adaptor(() =>
-      op.operands.zip(mapped).map((operand, value) =>
-        materialize(value, typeConverter.convertType(operand.typ))
+      op.operands.zip(mapped).map((operand, values) =>
+        materialize(operand, values, typeConverter.convertTypes(operand.typ))
       )
     )
 
@@ -320,17 +389,29 @@ final class ConversionDriver(
         val (ops, results) = asReplacement(replacement)
         (ops, results.getOrElse(ops.lastOption.toSeq.flatMap(_.results)))
 
-    // A pattern returning a different number of results than the operation
-    // has throws too.
-    if newResults.length != op.results.length then
-      throw new Exception(
-        s"Converting '${op.name}' expected ${op.results.length} new results " +
-          s"but got ${newResults.length}"
-      )
+    // The replacing values are split by the number of types each result
+    // converts to; a pattern returning a count matching neither that nor one
+    // value per result throws.
+    val arities = op.results.map(r => typeConverter.convertTypes(r.typ).length)
+    val replacements =
+      if newResults.length == arities.sum then
+        val starts = arities.scanLeft(0)(_ + _)
+        arities.indices.map(i => newResults.slice(starts(i), starts(i + 1)))
+      else if newResults.length == op.results.length then newResults.map(Seq(_))
+      else
+        throw new Exception(
+          s"Converting '${op.name}' expected ${arities.sum} new results " +
+            s"but got ${newResults.length}"
+        )
 
     val block = op.containerBlock.get
     block.insertOpsBefore(op, newOps)
-    valueMap ++= op.results.zip(newResults)
+    valueMap ++= op.results.zip(replacements)
+
+    // Casts back to the replaced results go where the operation was: after the
+    // last replacement, or after whatever precedes it. A result replaced 1:0
+    // has no other definition to anchor on.
+    lastCast(op) = op.prev.getOrElse(block)
 
     // Erased unsafely: the replaced results outlive the operation defining them
     // as keys of `valueMap`, and as operands of the operations not yet swept.
@@ -342,7 +423,7 @@ final class ConversionDriver(
 
   private def placeUnconverted(
       op: Operation,
-      mapped: Seq[Value[Attribute]],
+      mapped: Seq[Seq[Value[Attribute]]],
   ): Unit =
     // Unsupported: an unconverted operation branching to a retyped block.
     //
@@ -363,10 +444,14 @@ final class ConversionDriver(
       )
 
     val placed =
-      if op.operands.lazyZip(mapped).forall(_ eq _) then op
+      if op.operands.lazyZip(mapped).forall((operand, values) =>
+          values.length == 1 && (values.head eq operand)
+        )
+      then op
       else
-        val operands = op.operands.lazyZip(mapped)
-          .map((operand, value) => materialize(value, operand.typ))
+        val operands = op.operands.lazyZip(mapped).map((operand, values) =>
+          materialize(operand, values, Seq(operand.typ)).head
+        )
         // `results = op.results` keeps the results, and therefore their uses,
         // identical - so nothing has to be mapped for them.
         val placed = op.updated(operands = operands, results = op.results)
