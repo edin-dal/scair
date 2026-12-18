@@ -284,6 +284,9 @@ object `package` extends ScairSettings with ScoverageReport with UnidocModule wi
     object benchmark_constant_folding extends PassModule:
       override def dialectDeps = Seq(dialects.arith)
       override def passDeps = Seq(canonicalization)
+    object arm_sme_vector_legalization extends PassModule:
+      override def dialectDeps =
+        Seq(dialects.arith, dialects.func, dialects.scf)
     object convert_arith_to_llvm extends PassModule:
       override def dialectDeps = Seq(dialects.arith, dialects.llvm)
     object convert_func_to_llvm extends PassModule:
